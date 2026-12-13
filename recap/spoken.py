@@ -44,12 +44,20 @@ def _move(name: str, r: float) -> str:
     return f"{name} {'rose' if r > 0 else 'fell'} {_pct(r)}"
 
 
+UNITS = {"bn": "billion", "m": "million", "billion": "billion", "million": "million", "trillion": "trillion"}
+
+
 def clean(text: str) -> str:
     """Turn a headline into something a speech engine reads smoothly."""
     text = re.sub(r"^\[([A-Z]+)\]\s*", lambda m: f"About {SPOKEN_NAMES.get(m[1], m[1])}: ", text)
-    text = re.sub(r"\$(\d[\d,.]*)\s*(billion|million|trillion|bn|m)?",
-                  lambda m: f"{m[1]} {({'bn': 'billion', 'm': 'million'}).get(m[2], m[2] or '')} dollars",
-                  text)
+    # "$2.68 vs" -> "2.68 dollars vs"; "$200 Billion" -> "200 billion dollars".
+    # The unit and its space are one optional group, so a bare amount keeps the space after it.
+    text = re.sub(r"\$(\d[\d,.]*)(?:\s*(billion|million|trillion|bn|m)\b)?",
+                  lambda m: f"{m[1]} {UNITS.get((m[2] or '').lower(), '')} dollars".replace("  ", " "),
+                  text, flags=re.IGNORECASE)
+    text = re.sub(r"(?<![\w.])\+(\d)", r"plus \1", text)
+    text = re.sub(r"(?<![\w.])-(\d)", r"minus \1", text)
+    text = re.sub(r"\bEPS\b", "earnings per share", text)
     text = re.sub(r"^8-K filed:\s*", "", text)  # the filing type is said separately
     text = text.replace("/", " or ")
     text = text.replace("%", " percent").replace("&", " and ").replace("->", " to ")

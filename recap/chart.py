@@ -18,6 +18,7 @@ import pandas as pd
 
 from recap import config
 
+NOTABLE_DOT = "#0d3f7a"  # darker step of the NVDA blue, visible on the line
 NVDA_COLOR = "#257de0"
 BENCH_COLOR = "#8c8c8c"
 TEXT = "#191919"
@@ -81,8 +82,10 @@ def build(closes: pd.DataFrame, flags: pd.DataFrame):
     ax.plot(rebased.index, rebased[t], color=NVDA_COLOR, lw=2)
 
     notable = f[f["notable"]]
-    ax.scatter(notable.index, rebased.loc[notable.index, t], s=18, color=NVDA_COLOR,
-               edgecolor="white", linewidth=1.2, zorder=3)
+    # A darker shade of the NVDA hue, with no white ring: the ring cut gaps into the
+    # line and made busy stretches look dotted (dataviz review, 13 Dec).
+    ax.scatter(notable.index, rebased.loc[notable.index, t], s=16, color=NOTABLE_DOT,
+               linewidth=0, zorder=3)
 
     axv.bar(c.index, c["volume"] / 1e6, color="#c9c9c9", width=1.0)
     axv.set_ylabel("Vol (m)", color=MUTED, fontsize=8)
