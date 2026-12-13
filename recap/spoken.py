@@ -1,0 +1,102 @@
+"""A read-aloud version of the daily recap, for text-to-speech.
+
+WHY a separate file instead of cleaning up the Markdown: the two have different
+readers. The Markdown is for eyes (tables, links, the chart). This is for ears:
+whole sentences, no symbols, numbers said the way a person would say them.
+Mixing both into one file would make each worse.
+"""
+import re
+
+import pandas as pd
+
+from recap import config
+from recap.models import NewsItem
+
+MAX_STORIES = 5  # a listener can hold about five items; the Markdown keeps the full list
+
+# How each ticker should sound.
+SPOKEN_NAMES = {
+    "NVDA": "Nvidia",
+    "SMH": "the semiconductor E T F",
+    "QQQ": "the Nasdaq 100",
+    "SPY": "the S and P 500",
+    "AMD": "A M D",
+    "TSM": "T S M C",
+    "AVGO": "Broadcom",
+    "MSFT": "Microsoft",
+    "META": "Meta",
+}
+
+
+# Abbreviations a speech engine would spell out letter by letter.
+PUBLISHERS = {"WSJ": "The Wall Street Journal", "FT": "The Financial Times", "NYT": "The New York Times"}
+
+
+def _pct(x: float) -> str:
+    """0.0156 -> '1.6 percent'. One decimal is plenty when listening."""
+    return f"{abs(x) * 100:.1f} percent"
+
+
+def _move(name: str, r: float) -> str:
+    if abs(r) < 0.0005:
+        return f"{name} was flat"
+    return f"{name} {'rose' if r > 0 else 'fell'} {_pct(r)}"
+
+
+def clean(text: str) -> str:
+    """Turn a headline into something a speech engine reads smoothly."""
+    text = re.sub(r"^\[([A-Z]+)\]\s*", lambda m: f"About {SPOKEN_NAMES.get(m[1], m[1])}: ", text)
+    text = re.sub(r"\$(\d[\d,.]*)\s*(billion|million|trillion|bn|m)?",
+                  lambda m: f"{m[1]} {({'bn': 'billion', 'm': 'million'}).get(m[2], m[2] or '')} dollars",
+                  text)
+    text = re.sub(r"^8-K filed:\s*", "", text)  # the filing type is said separately
+    text = text.replace("/", " or ")
+    text = text.replace("%", " percent").replace("&", " and ").replace("->", " to ")
+    text = re.sub(r"\bQ([1-4])\b", r"quarter \1", text)
+    text = re.sub(r"\bNVDA\b", "Nvidia", text)
+    text = re.sub(r"[|*_#<>\[\]{}~^`\"“”]", " ", text)  # symbols TTS reads out loud or chokes on
+    text = text.replace("’", "'")
+    return re.sub(r"\s+", " ", text).strip(" -:;")
+
+
+def _story(i: NewsItem) -> str:
+    title = clean(i.title).rstrip(".!?")
+    if i.category == "filing" and i.source == "SEC EDGAR":
+        return f"In a filing with the S E C: {title}."
+    if i.category == "analyst":
+        return f"Analyst action: {title}."
+    if i.publisher and i.publisher not in ("SEC", "NVIDIA"):
+        return f"From {PUBLISHERS.get(i.publisher, clean(i.publisher))}: {title}."
+    return f"{title}."
+
+
+def build(day: pd.Timestamp, flags: pd.DataFrame, returns: pd.DataFrame,
+          news: list[NewsItem]) -> str:
+    row = flags.loc[day]
+    name = SPOKEN_NAMES.get(config.TICKER, config.COMPANY_NAME)
+    sector = SPOKEN_NAMES[config.SECTOR_BENCHMARK]
+    gap = row["excess"] * 100
+
+    lines = [f"{name} daily recap for {day:%A, %B} {day.day}, {day.year}.", ""]
+    lines.append(f"{_move(name, row['ret'])}. {_move(sector[0].upper() + sector[1:], row['bench_ret'])}.")
+    if abs(gap) >= 0.05:
+        verb = "beat" if gap > 0 else "lagged"
+        lines.append(f"So {name} {verb} its sector by {abs(gap):.1f} percentage points.")
+    if row["notable"]:
+        lines.append("That is a notable move, outside its normal range.")
+    else:
+        lines.append("That is within its normal range.")
+
+    others = [c for c in config.BENCHMARKS if c != config.SECTOR_BENCHMARK]
+    market = ", and ".join(_move(SPOKEN_NAMES.get(c, c), returns.loc[day, c]) for c in others)
+    lines += [f"In the wider market, {market}.", ""]
+
+    stories = [i for i in news if i.category not in ("insider", "peer")][:MAX_STORIES]
+    if stories:
+        lines.append(f"Here {'is the top story' if len(stories) == 1 else f'are the top {len(stories)} stories'}"
+                     " that may explain the move.")
+        lines += [f"{n}. {_story(i)}" for n, i in enumerate(stories, 1)]
+    else:
+        lines.append("No company news was found for this session.")
+    lines += ["", "These headlines are possible explanations, not proven causes. End of recap."]
+    return "\n".join(lines) + "\n"

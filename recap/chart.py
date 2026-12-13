@@ -46,12 +46,17 @@ def plot(closes: pd.DataFrame, flags: pd.DataFrame, path: str) -> str:
     notable = f[f["notable"]]
     ax.scatter(notable.index, rebased.loc[notable.index, t], s=18, color=NVDA_COLOR,
                edgecolor="white", linewidth=1.2, zorder=3)
+    # Each label names BOTH moves and is tied to its NVDA dot by a thin leader
+    # line, so it can't be misread as the gray benchmark's move.
     for day in notable["ret"].abs().nlargest(LABEL_TOP_N).index:
-        r = f.loc[day, "ret"]
-        ax.annotate(f"{r:+.1%}\n{day:%d %b}", (day, rebased.loc[day, t]),
-                    xytext=(0, 14 if r > 0 else -26), textcoords="offset points",
-                    ha="center", fontsize=7.5, color=MUTED,
-                    bbox={"boxstyle": "round,pad=0.15", "fc": "white", "ec": "none", "alpha": 0.85})
+        r, br = f.loc[day, "ret"], f.loc[day, "bench_ret"]
+        near_right_edge = day > rebased.index[-1] - pd.Timedelta(days=30)  # keep clear of end labels
+        ax.annotate(f"{day:%d %b}\n{t} {r:+.1%}\n{b} {br:+.1%}", (day, rebased.loc[day, t]),
+                    xytext=(-40 if near_right_edge else 0, 34 if r > 0 else -34),
+                    textcoords="offset points",
+                    ha="right" if near_right_edge else "center", va="bottom" if r > 0 else "top", fontsize=7.5, color=TEXT,
+                    arrowprops={"arrowstyle": "-", "color": MUTED, "lw": 0.7, "shrinkA": 0, "shrinkB": 3},
+                    bbox={"boxstyle": "round,pad=0.25", "fc": "white", "ec": GRID, "lw": 0.8})
 
     axv.bar(c.index, c["volume"] / 1e6, color="#c9c9c9", width=1.0)
     axv.set_ylabel("Vol (m)", color=MUTED, fontsize=8)
@@ -65,13 +70,15 @@ def plot(closes: pd.DataFrame, flags: pd.DataFrame, path: str) -> str:
     ax.axhline(100, color=MUTED, lw=0.8, ls=":")
     ax.set_ylabel("Rebased (start = 100)", color=MUTED, fontsize=8)
     axv.xaxis.set_major_formatter(mdates.DateFormatter("%b %Y"))
-    ax.margins(x=0.01, y=0.12)  # room for the labels above and below the line
+    ax.margins(x=0.01)
+    lo, hi = rebased.min().min(), rebased.max().max()
+    ax.set_ylim(lo - 0.40 * (hi - lo), hi + 0.25 * (hi - lo))  # room for labels above and below
 
     last_day = c.index[-1]
     ax.set_title(f"{config.TICKER} vs {b} (semiconductor ETF), {c.index[0]:%d %b %Y} to {last_day:%d %b %Y}",
                  loc="left", color=TEXT, fontsize=12, fontweight="bold", pad=20)
-    ax.text(0, 1.015, f"Dots mark notable days: excess move vs {b} beyond "
-            f"{config.Z_THRESHOLD:g} std devs, or |move| > {config.ABS_MOVE_THRESHOLD:.0%}",
+    ax.text(0, 1.015, f"Dots mark notable {t} days: {t} beat or lagged {b} by more than "
+            f"{config.Z_THRESHOLD:g} std devs, or {t} moved more than {config.ABS_MOVE_THRESHOLD:.0%}",
             transform=ax.transAxes, fontsize=8, color=MUTED)
     fig.savefig(path, dpi=150, bbox_inches="tight", facecolor="white")
     plt.close(fig)  # free memory; matters when this runs every day in a loop
