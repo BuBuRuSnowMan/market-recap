@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 import numpy as np
 import pandas as pd
 
-from recap import attribution
+from recap import attribution, config
 from recap.models import NewsItem
 
 
@@ -17,7 +17,8 @@ def _returns(nvda_last: float, smh_last: float, n: int = 80) -> pd.DataFrame:
     smh = rng.normal(0, 0.01, n)
     nvda = smh + rng.normal(0, 0.005, n)
     idx = pd.bdate_range("2026-01-01", periods=n + 1)
-    return pd.DataFrame({"NVDA": [*nvda, nvda_last], "SMH": [*smh, smh_last]}, index=idx)
+    return pd.DataFrame({"NVDA": [*nvda, nvda_last], config.SECTOR_BENCHMARK: [*smh, smh_last]},
+                        index=idx)
 
 
 def test_big_stock_specific_move_is_notable():

@@ -18,6 +18,7 @@ MAX_STORIES = 5  # a listener can hold about five items; the Markdown keeps the 
 SPOKEN_NAMES = {
     "NVDA": "Nvidia",
     "SMH": "the semiconductor E T F",
+    "SMH ex-NVDA": "the semiconductor E T F excluding Nvidia",
     "QQQ": "the Nasdaq 100",
     "SPY": "the S and P 500",
     "AMD": "A M D",
@@ -87,7 +88,7 @@ def build(day: pd.Timestamp, flags: pd.DataFrame, returns: pd.DataFrame,
     else:
         lines.append("That is within its normal range.")
 
-    others = [c for c in config.BENCHMARKS if c != config.SECTOR_BENCHMARK]
+    others = [c for c in config.BENCHMARKS if c != config.SECTOR_ETF]
     market = ", and ".join(_move(SPOKEN_NAMES.get(c, c), returns.loc[day, c]) for c in others)
     lines += [f"In the wider market, {market}.", ""]
 

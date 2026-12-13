@@ -13,8 +13,12 @@ COMPANY_NAME = "NVIDIA"
 SEC_CIK = "0001045810"  # NVIDIA's SEC Central Index Key (10 digits, zero-padded)
 
 # Benchmarks used to separate "NVDA-specific" moves from "the whole market moved".
-SECTOR_BENCHMARK = "SMH"  # VanEck Semiconductor ETF: the closest peer basket
-BENCHMARKS = ["QQQ", "SPY", SECTOR_BENCHMARK]
+SECTOR_ETF = "SMH"  # VanEck Semiconductor ETF: the closest peer basket
+BENCHMARKS = ["QQQ", "SPY", SECTOR_ETF]  # downloaded from Yahoo
+# NVDA is ~18% of SMH, so we compare against SMH with NVDA backed out
+# (built in recap/benchmark.py). This is the column name used everywhere.
+SECTOR_BENCHMARK = "SMH ex-NVDA"
+SECTOR_BENCHMARK_LONG = "Semiconductor ETF ex-NVIDIA"
 
 # Peers and suppliers whose news often moves NVDA. Name is what we search for.
 PEERS = {
@@ -27,7 +31,7 @@ PEERS = {
 
 # --- Notable-move rule --------------------------------------------------------
 # A day is "notable" if EITHER condition holds:
-#   1. |NVDA return - SMH return| is more than Z_THRESHOLD standard deviations
+#   1. |NVDA return - SMH ex-NVDA return| is more than Z_THRESHOLD standard deviations
 #      of that excess return over the previous VOL_WINDOW trading days, or
 #   2. |NVDA return| is larger than ABS_MOVE_THRESHOLD outright.
 VOL_WINDOW = 60
