@@ -83,7 +83,10 @@ def rank_and_dedupe(items: list[NewsItem]) -> list[NewsItem]:
     """Drop near-duplicate headlines and sort the most explanatory first."""
     seen: set[str] = set()
     unique = []
-    for item in items:
+    # Visit sources with true publish times first, so when the same story comes
+    # from Finnhub and Google, the copy we keep has the trustworthy timestamp.
+    # sorted() is stable, so the original order is kept within each group.
+    for item in sorted(items, key=lambda i: i.source == "Google News"):
         key = "".join(ch for ch in item.title.lower() if ch.isalnum())[:80]
         if key and key not in seen:
             seen.add(key)

@@ -87,3 +87,10 @@ def test_half_day_window_ends_at_1pm():
     # Day after Thanksgiving: NYSE closes at 1pm ET = 18:00 UTC.
     _, end = attribution.session_window(pd.Timestamp("2026-11-27"), pd.Timestamp("2026-11-25"))
     assert end == datetime(2026, 11, 27, 18, 0, tzinfo=timezone.utc)
+
+
+def test_duplicate_story_keeps_finnhub_copy_over_google():
+    google = NewsItem(datetime(2026, 12, 11, 8, tzinfo=timezone.utc), "Google News", "Nvidia wins deal")
+    finnhub = NewsItem(datetime(2026, 12, 11, 14, 32, tzinfo=timezone.utc), "Finnhub", "Nvidia wins deal")
+    ranked = attribution.rank_and_dedupe([google, finnhub])  # Google listed first on purpose
+    assert ranked == [finnhub]
