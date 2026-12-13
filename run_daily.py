@@ -11,7 +11,7 @@ from datetime import date, datetime, timedelta, timezone
 
 import pandas as pd
 
-from recap import attribution, chart, config, prices, report, spoken
+from recap import attribution, benchmark, chart, config, prices, report, spoken
 from recap.sources import ALL_SOURCES, analyst
 
 
@@ -28,6 +28,9 @@ def main() -> None:
     start = end - timedelta(days=config.CHART_LOOKBACK_DAYS + 120)
     closes = prices.load_closes(start.date().isoformat(), end.date().isoformat())
     returns = prices.daily_returns(closes)
+    # Replace "NVDA vs SMH" with "NVDA vs SMH ex-NVDA". On the scheduled run
+    # (no --date) also record today's weight to build a real weight history.
+    closes, returns = benchmark.add_ex_benchmark(closes, returns, record=not args.date)
     flags = attribution.flag_notable(returns)
 
     # During market hours Yahoo returns today's bar with a LIVE price, not a close.
