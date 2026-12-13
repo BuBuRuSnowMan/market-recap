@@ -4,9 +4,11 @@ WHY this file has no network calls: pure functions (data in, data out) are
 easy to test. tests/test_attribution.py checks this logic with made-up numbers
 in milliseconds, without depending on Yahoo being up.
 """
-from datetime import datetime, time, timedelta, timezone
+from datetime import datetime, timedelta, timezone
+from functools import lru_cache
 
 import pandas as pd
+import pandas_market_calendars as mcal
 
 from recap import config
 from recap.models import NewsItem
@@ -31,21 +33,43 @@ def flag_notable(returns: pd.DataFrame,
     return out
 
 
-def session_window(day: pd.Timestamp, prev_day: pd.Timestamp) -> tuple[datetime, datetime]:
-    """UTC window from the previous close to this day's close.
+@lru_cache(maxsize=1)
+def _nyse_closes() -> pd.Series:
+    """Official NYSE close time (UTC) for every session, early closes included.
 
-    News after 4pm on Monday explains Tuesday's move, not Monday's, because the
-    market had already closed. Using exchange time (New York) also handles
-    daylight saving for us.
+    WHY a calendar library instead of "4pm": the day after Thanksgiving and
+    Christmas Eve close at 1pm ET. Hard-coding 4pm would credit 1-4pm news to
+    the wrong day. Exchange calendars are fiddly; a maintained library beats
+    a hand-written list of holidays.
     """
-    close = time(config.MARKET_CLOSE_HOUR, 0)
-    start = datetime.combine(prev_day.date(), close, tzinfo=config.MARKET_TZ)
-    end = datetime.combine(day.date(), close, tzinfo=config.MARKET_TZ)
-    return start.astimezone(timezone.utc), end.astimezone(timezone.utc)
+    sched = mcal.get_calendar("XNYS").schedule("1999-01-01", "2035-12-31")
+    return sched["market_close"]
+
+
+def market_close(day: pd.Timestamp) -> datetime:
+    """When the market closed on `day`, in UTC."""
+    return _nyse_closes().loc[pd.Timestamp(day.date())].to_pydatetime()
+
+
+def session_window(day: pd.Timestamp, prev_day: pd.Timestamp) -> tuple[datetime, datetime]:
+    """UTC window [previous close, this close) for news that can explain `day`.
+
+    News after the close on Monday explains Tuesday's move, not Monday's,
+    because the market had already shut. Exchange time also handles daylight
+    saving for us.
+    """
+    return market_close(prev_day), market_close(day)
 
 
 def in_window(items: list[NewsItem], start: datetime, end: datetime) -> list[NewsItem]:
-    return [i for i in items if start < i.published <= end]
+    """Start inclusive, end EXCLUSIVE.
+
+    WHY exclusive: Yahoo stamps after-hours earnings at exactly 16:00:00. With an
+    inclusive end they'd be credited to the earnings day itself, before the
+    stock could react: a subtle form of look-ahead bias. A 16:00:00 stamp is
+    treated as "after the close" and counts for the next session.
+    """
+    return [i for i in items if start <= i.published < end]
 
 
 # Higher = shown first. Official disclosures beat commentary.

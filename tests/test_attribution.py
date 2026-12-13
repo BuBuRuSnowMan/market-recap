@@ -31,8 +31,13 @@ def test_move_in_line_with_sector_is_not_notable():
 
 
 def test_large_absolute_move_is_notable_even_with_sector():
-    flags = attribution.flag_notable(_returns(nvda_last=-0.045, smh_last=-0.044))
-    assert flags["notable"].iloc[-1]  # > 3% outright always gets a look
+    flags = attribution.flag_notable(_returns(nvda_last=-0.055, smh_last=-0.054))
+    assert flags["notable"].iloc[-1]  # > 5% outright always gets a look
+
+
+def test_ordinary_three_percent_day_with_sector_is_not_notable():
+    flags = attribution.flag_notable(_returns(nvda_last=0.032, smh_last=0.030))
+    assert not flags["notable"].iloc[-1]  # under 1 std dev for NVDA: an ordinary day
 
 
 def test_todays_move_does_not_inflate_its_own_volatility():
@@ -67,3 +72,18 @@ def test_ranking_puts_filings_first_and_drops_duplicates():
     ]
     ranked = attribution.rank_and_dedupe(items)
     assert [i.title for i in ranked] == ["8-K filed", "Nvidia faces export probe", "Nvidia shares slip"]
+
+
+def test_earnings_stamped_exactly_at_close_count_for_next_day():
+    # Yahoo stamps after-hours earnings at 16:00:00 ET (21:00 UTC in November).
+    earnings = NewsItem(datetime(2026, 11, 17, 21, 0, tzinfo=timezone.utc), "x", "Earnings")
+    day_of = attribution.session_window(pd.Timestamp("2026-11-17"), pd.Timestamp("2026-11-16"))
+    day_after = attribution.session_window(pd.Timestamp("2026-11-18"), pd.Timestamp("2026-11-17"))
+    assert attribution.in_window([earnings], *day_of) == []
+    assert attribution.in_window([earnings], *day_after) == [earnings]
+
+
+def test_half_day_window_ends_at_1pm():
+    # Day after Thanksgiving: NYSE closes at 1pm ET = 18:00 UTC.
+    _, end = attribution.session_window(pd.Timestamp("2026-11-27"), pd.Timestamp("2026-11-25"))
+    assert end == datetime(2026, 11, 27, 18, 0, tzinfo=timezone.utc)

@@ -32,7 +32,9 @@ PEERS = {
 #   2. |NVDA return| is larger than ABS_MOVE_THRESHOLD outright.
 VOL_WINDOW = 60
 Z_THRESHOLD = 2.0
-ABS_MOVE_THRESHOLD = 0.03  # 3%
+# 5%, not 3%: NVDA's daily volatility is ~3.4%, so a 3% move is an ordinary day
+# and flagged 25% of sessions. At 5% about 1 day in 9 is flagged.
+ABS_MOVE_THRESHOLD = 0.05
 
 # --- Chart --------------------------------------------------------------------
 CHART_LOOKBACK_DAYS = 365  # calendar days shown on the chart
@@ -40,8 +42,8 @@ CHART_LOOKBACK_DAYS = 365  # calendar days shown on the chart
 # --- Time ---------------------------------------------------------------------
 # US equities close at 16:00 New York time. News "belongs" to a trading day if it
 # was published after the previous close and up to this day's close.
+# Exact close times (incl. 1pm half-days) come from the NYSE calendar in attribution.py.
 MARKET_TZ = ZoneInfo("America/New_York")
-MARKET_CLOSE_HOUR = 16
 
 # --- Secrets & identity (read from the environment, never committed) ---------
 # WHY env vars: code goes to GitHub; keys must not. Set these in your shell
