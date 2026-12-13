@@ -3,6 +3,10 @@
 Free and keyless, but headline + link only (paywalls still apply), and Google's
 terms allow it for personal, non-commercial use. Fine for a personal recap.
 Also used for peer news (AMD, TSMC, ...), tagged with category "peer".
+
+Timestamp caveat: Google's date can be a "last updated" time, and for older
+stories often a date with no time (it then shows as 08:00 UTC). Such items
+are labelled in the report, and Finnhub (true publish times) ranks above them.
 """
 import calendar
 from datetime import datetime, timedelta, timezone
@@ -32,14 +36,17 @@ def _search(query: str, start: datetime, end: datetime) -> list[NewsItem]:
         if not entry.get("published_parsed"):
             continue
         published = datetime.fromtimestamp(calendar.timegm(entry.published_parsed), tz=timezone.utc)
-        if not (start < published <= end):
+        if not (start <= published < end):
             continue
         publisher = entry.get("source", {}).get("title", "")
         title = entry.title
         # Google appends " - Publisher" to every title; strip it since we keep it separately.
         if publisher and title.endswith(f" - {publisher}"):
             title = title[: -len(publisher) - 3]
-        items.append(NewsItem(published, NAME, title.strip(), entry.get("link", ""), publisher))
+        date_only = (published.hour, published.minute, published.second) == (8, 0, 0)
+        note = "Google gave a date only; this story may not be from this session." if date_only else ""
+        items.append(NewsItem(published, NAME, title.strip(), entry.get("link", ""), publisher,
+                              detail=note))
     return items
 
 
@@ -60,7 +67,7 @@ def fetch(start: datetime, end: datetime) -> SourceResult:
             continue
         for item in peer_items:
             result.items.append(NewsItem(item.published, NAME, f"[{peer_ticker}] {item.title}",
-                                         item.url, item.publisher, "peer"))
+                                         item.url, item.publisher, "peer", item.detail))
     if errors:
         result.error = "peer searches failed: " + "; ".join(errors)
     return result

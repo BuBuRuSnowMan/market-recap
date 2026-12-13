@@ -32,7 +32,7 @@ def fetch(start: datetime, end: datetime) -> SourceResult:
 
     for row in rows:
         published = datetime.fromtimestamp(row["datetime"], tz=timezone.utc)
-        if start < published <= end:
+        if start <= published < end:
             result.items.append(NewsItem(published, NAME, row.get("headline", "").strip(),
                                          row.get("url", ""), row.get("source", ""), "news",
                                          row.get("summary", "")[:300]))

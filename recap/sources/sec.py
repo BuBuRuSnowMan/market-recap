@@ -49,7 +49,7 @@ def fetch(start: datetime, end: datetime) -> SourceResult:
 
     for i, form in enumerate(recent["form"]):
         accepted = datetime.fromisoformat(recent["acceptanceDateTime"][i].replace("Z", "+00:00"))
-        if not (start < accepted <= end):
+        if not (start <= accepted < end):
             continue
         accession = recent["accessionNumber"][i].replace("-", "")
         doc_url = (f"https://www.sec.gov/Archives/edgar/data/{cik}/{accession}/"

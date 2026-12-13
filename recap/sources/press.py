@@ -30,7 +30,7 @@ def fetch(start: datetime, end: datetime) -> SourceResult:
             continue
         # calendar.timegm reads the struct as UTC (time.mktime would wrongly use local time)
         published = datetime.fromtimestamp(calendar.timegm(entry.published_parsed), tz=timezone.utc)
-        if start < published <= end:
+        if start <= published < end:
             result.items.append(NewsItem(published, NAME, entry.title.strip(),
                                          entry.get("link", ""), "NVIDIA", "press"))
     return result

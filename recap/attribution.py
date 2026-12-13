@@ -91,7 +91,9 @@ def rank_and_dedupe(items: list[NewsItem]) -> list[NewsItem]:
 
     def score(i: NewsItem):
         top_tier = any(p in i.publisher.lower() for p in TOP_TIER_PUBLISHERS)
-        return (CATEGORY_RANK.get(i.category, 0), top_tier, i.published)
+        # Finnhub has true publish times; Google's can be update times. Prefer the former.
+        reliable_time = i.source != "Google News"
+        return (CATEGORY_RANK.get(i.category, 0), top_tier, reliable_time, i.published)
 
     return sorted(unique, key=score, reverse=True)
 

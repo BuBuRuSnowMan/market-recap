@@ -1,20 +1,23 @@
-"""Macro context from FRED (St. Louis Fed).
+"""Macro context.
 
-- 10-year Treasury yield change: from FRED's public CSV, no key needed.
+- 10-year Treasury yield change: Cboe's ^TNX index via Yahoo, same day.
+  WHY not FRED: FRED publishes the 10y a day late, so the evening run never saw
+  today's move. A backtest that works and a live run that silently doesn't is
+  the worst kind of bug, because nothing looks broken.
 - CPI release and FOMC decision days: from the FRED API, needs a free key
   (https://fredaccount.stlouisfed.org). Skipped quietly without one.
 """
-import io
 from datetime import datetime, time, timedelta
 
 import pandas as pd
+import yfinance as yf
 
 from recap import config
 from recap.models import NewsItem, SourceResult
 from recap.sources import _http
 
-NAME = "FRED macro"
-YIELD_CSV = "https://fred.stlouisfed.org/graph/fredgraph.csv"
+NAME = "Macro (10y yield, FRED calendar)"
+TEN_YEAR = "^TNX"  # Cboe 10-year Treasury yield index, quoted in percent
 API = "https://api.stlouisfed.org/fred"
 BIG_YIELD_MOVE_BP = 7  # a 7bp+ daily move in the 10y is large enough to hit tech stocks
 
@@ -23,11 +26,10 @@ RELEASES = {"Consumer Price Index": time(8, 30), "FOMC Press Release": time(14, 
 
 
 def ten_year_yield(start: datetime, end: datetime) -> pd.Series:
-    text = _http.get(YIELD_CSV, params={"id": "DGS10"}).text
-    df = pd.read_csv(io.StringIO(text), parse_dates=[0], index_col=0, na_values=".")
-    s = df.iloc[:, 0].dropna()
-    return s[(s.index >= pd.Timestamp(start.date()) - pd.Timedelta(days=10))
-             & (s.index <= pd.Timestamp(end.date()))]
+    first = (start - timedelta(days=10)).date().isoformat()
+    last = (end + timedelta(days=1)).date().isoformat()
+    data = yf.download(TEN_YEAR, start=first, end=last, auto_adjust=False, progress=False)
+    return data["Close"][TEN_YEAR].dropna()
 
 
 def _release_days(start: datetime, end: datetime) -> list[NewsItem]:
@@ -45,7 +47,7 @@ def _release_days(start: datetime, end: datetime) -> list[NewsItem]:
         for d in dates:
             when = datetime.combine(datetime.fromisoformat(d["date"]).date(),
                                     RELEASES[rel["name"]], tzinfo=config.MARKET_TZ)
-            if start < when <= end:
+            if start <= when < end:
                 items.append(NewsItem(when, NAME, f"Macro event: {rel['name']} released",
                                       category="macro"))
     return items
@@ -60,7 +62,8 @@ def fetch(start: datetime, end: datetime) -> SourceResult:
             change_bp = (y.iloc[-1] - y.iloc[-2]) * 100
             if abs(change_bp) >= BIG_YIELD_MOVE_BP:
                 direction = "jumped" if change_bp > 0 else "fell"
-                result.items.append(NewsItem(end, NAME, f"10-year Treasury yield {direction} "
+                # Stamp just before the close: the window end is exclusive.
+                result.items.append(NewsItem(end - timedelta(minutes=1), NAME, f"10-year Treasury yield {direction} "
                                              f"{abs(change_bp):.0f}bp to {y.iloc[-1]:.2f}%",
                                              category="macro"))
     except Exception as exc:
