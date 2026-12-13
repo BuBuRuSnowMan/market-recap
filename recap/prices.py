@@ -9,6 +9,22 @@ import yfinance as yf
 from recap import config
 
 
+def load_prices(start: str, end: str | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """(closes + volume, opens), both adjusted, from ONE download.
+
+    Opens are adjusted the same way as closes, so overnight and intraday
+    returns compound exactly to the close-to-close return.
+    """
+    tickers = [config.TICKER, *config.BENCHMARKS]
+    data = yf.download(tickers, start=start, end=end, auto_adjust=True, progress=False)
+    if data.empty:
+        raise RuntimeError("Yahoo Finance returned no price data")
+    closes = data["Close"][tickers].dropna(how="all")
+    volume = data["Volume"][config.TICKER].rename("volume")
+    opens = data["Open"][tickers].reindex(closes.index)
+    return closes.join(volume), opens
+
+
 def load_closes(start: str, end: str | None = None) -> pd.DataFrame:
     """Adjusted closes for NVDA and the benchmarks, one column per ticker.
 

@@ -100,7 +100,7 @@ def record_weight(day: date, weight: float) -> None:
 
 
 def add_ex_benchmark(closes: pd.DataFrame, returns: pd.DataFrame,
-                     record: bool = False) -> tuple[pd.DataFrame, pd.DataFrame]:
+                     record: bool = False, with_weights: bool = False):
     """Add a SECTOR_BENCHMARK column (returns, and a synthetic price for the chart)."""
     t, etf, name = config.TICKER, config.SECTOR_ETF, config.SECTOR_BENCHMARK
     anchors = recorded_weights().dropna()
@@ -119,4 +119,6 @@ def add_ex_benchmark(closes: pd.DataFrame, returns: pd.DataFrame,
     returns[name] = ex_stock_return(returns[etf], returns[t], w_end.shift(1))
     closes = closes.copy()
     closes[name] = closes[etf].iloc[0] * (1 + returns[name].fillna(0)).cumprod()
+    if with_weights:  # end-of-day NVDA weight, for the overnight/intraday split
+        return closes, returns, w_end
     return closes, returns

@@ -24,9 +24,18 @@ def _pct(x: float) -> str:
     return "n/a" if pd.isna(x) else f"{x:+.2%}"
 
 
+def _split_lines(split: pd.DataFrame | None) -> list[str]:
+    if split is None:
+        return []
+    head = "| | " + " | ".join(split.columns) + " |"
+    rows = [f"| {name} | " + " | ".join(_pct(v) for v in split.loc[name]) + " |" for name in split.index]
+    return ["**Where the move happened** (overnight = previous close to open; "
+            "intraday = open to close)", "", head, "|---|---|---|---|", *rows, ""]
+
+
 def build(day: pd.Timestamp, flags: pd.DataFrame, returns: pd.DataFrame,
           news: list[NewsItem], results: list[SourceResult], chart_file: str,
-          next_earnings: datetime | None) -> tuple[str, str]:
+          next_earnings: datetime | None, split: pd.DataFrame | None = None) -> tuple[str, str]:
     """Return (markdown report, one-paragraph summary message)."""
     row = flags.loc[day]
     t, b = config.TICKER, config.SECTOR_BENCHMARK
@@ -42,6 +51,7 @@ def build(day: pd.Timestamp, flags: pd.DataFrame, returns: pd.DataFrame,
         "",
         "| Ticker | Return |", "|---|---|", f"| **{t}** | **{row['ret']:+.2%}** |", bench_lines,
         "",
+        *_split_lines(split),
         f"![{t} chart]({chart_file})",
         "",
         "## What may explain the move",

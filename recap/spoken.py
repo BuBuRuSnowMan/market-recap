@@ -38,6 +38,13 @@ def _pct(x: float) -> str:
     return f"{abs(x) * 100:.1f} percent"
 
 
+def _signed(r: float) -> str:
+    """0.021 -> 'plus 2.1 percent'; spoken signs, so overnight vs intraday is unambiguous."""
+    if abs(r) < 0.0005:
+        return "nothing"
+    return f"{'plus' if r > 0 else 'minus'} {_pct(r)}"
+
+
 def _move(name: str, r: float) -> str:
     if pd.isna(r):  # never let "nan" reach the speech engine
         return f"Data for {name[0].lower() + name[1:]} was not available"
@@ -89,7 +96,7 @@ def _story(i: NewsItem) -> str:
 
 
 def build(day: pd.Timestamp, flags: pd.DataFrame, returns: pd.DataFrame,
-          news: list[NewsItem]) -> str:
+          news: list[NewsItem], split: pd.DataFrame | None = None) -> str:
     row = flags.loc[day]
     name = SPOKEN_NAMES.get(config.TICKER, config.COMPANY_NAME)
     sector = SPOKEN_NAMES[config.SECTOR_BENCHMARK]
@@ -108,6 +115,11 @@ def build(day: pd.Timestamp, flags: pd.DataFrame, returns: pd.DataFrame,
         pass  # no excess return, so no verdict on normal vs notable
     else:
         lines.append("That is within its normal range.")
+
+    if split is not None and split.loc[config.TICKER].notna().all():
+        on, intra = split.loc[config.TICKER, "Overnight"], split.loc[config.TICKER, "Intraday"]
+        lines.append(f"Of {name}'s move, {_signed(on)} came overnight, before the open, "
+                     f"and {_signed(intra)} during the session.")
 
     others = [c for c in config.BENCHMARKS if c != config.SECTOR_ETF]
     market = ", and ".join(_move(SPOKEN_NAMES.get(c, c), returns.loc[day, c]) for c in others)

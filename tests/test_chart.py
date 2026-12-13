@@ -22,15 +22,24 @@ def _crowded_data():
     return closes, attribution.flag_notable(r)
 
 
+def _split():
+    t, b = config.TICKER, config.SECTOR_BENCHMARK
+    return pd.DataFrame([[0.021, -0.005, 0.0160], [0.010, 0.026, 0.0366], [0.011, -0.031, -0.0206]],
+                        index=[t, b, "Excess"], columns=["Overnight", "Intraday", "Close to close"])
+
+
 def test_no_label_overlaps_in_a_crowded_chart():
-    fig, labels, table = chart.build(*_crowded_data())
+    fig, labels, tables = chart.build(*_crowded_data(), split=_split())
     fig.canvas.draw()
     renderer = fig.canvas.get_renderer()
     boxes = [t.get_window_extent(renderer) for t in labels]
-    table_box = table.get_window_extent(renderer)
+    table_boxes = [t.get_window_extent(renderer) for t in tables]
     plt.close(fig)
-    assert len(labels) == chart.LABEL_TOP_N + 2  # six numbers + two line-end labels
+    assert len(labels) == chart.LABEL_TOP_N + 3  # six numbers, two line-end labels, split title
+    assert len(tables) == 2
     for a, b in itertools.combinations(boxes, 2):
         assert not a.overlaps(b)
     for box in boxes:
-        assert not box.overlaps(table_box)
+        for tb in table_boxes:
+            assert not box.overlaps(tb)
+    assert not table_boxes[0].overlaps(table_boxes[1])
