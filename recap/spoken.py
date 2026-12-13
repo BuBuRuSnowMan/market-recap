@@ -9,15 +9,16 @@ import re
 
 import pandas as pd
 
-from recap import config
+from recap import attribution, config
 from recap.models import NewsItem
 
-MAX_STORIES = 5  # a listener can hold about five items; the Markdown keeps the full list
+MAX_STORIES = attribution.TOP_STORIES  # a listener can hold about five items; the Markdown keeps the full list
 
 # How each ticker should sound.
 SPOKEN_NAMES = {
     "NVDA": "Nvidia",
     "SMH": "the semiconductor E T F",
+    "SMH ex-NVDA": "the semiconductor E T F excluding Nvidia",
     "QQQ": "the Nasdaq 100",
     "SPY": "the S and P 500",
     "AMD": "A M D",
@@ -43,12 +44,20 @@ def _move(name: str, r: float) -> str:
     return f"{name} {'rose' if r > 0 else 'fell'} {_pct(r)}"
 
 
+UNITS = {"bn": "billion", "m": "million", "billion": "billion", "million": "million", "trillion": "trillion"}
+
+
 def clean(text: str) -> str:
     """Turn a headline into something a speech engine reads smoothly."""
     text = re.sub(r"^\[([A-Z]+)\]\s*", lambda m: f"About {SPOKEN_NAMES.get(m[1], m[1])}: ", text)
-    text = re.sub(r"\$(\d[\d,.]*)\s*(billion|million|trillion|bn|m)?",
-                  lambda m: f"{m[1]} {({'bn': 'billion', 'm': 'million'}).get(m[2], m[2] or '')} dollars",
-                  text)
+    # "$2.68 vs" -> "2.68 dollars vs"; "$200 Billion" -> "200 billion dollars".
+    # The unit and its space are one optional group, so a bare amount keeps the space after it.
+    text = re.sub(r"\$(\d[\d,.]*)(?:\s*(billion|million|trillion|bn|m)\b)?",
+                  lambda m: f"{m[1]} {UNITS.get((m[2] or '').lower(), '')} dollars".replace("  ", " "),
+                  text, flags=re.IGNORECASE)
+    text = re.sub(r"(?<![\w.])\+(\d)", r"plus \1", text)
+    text = re.sub(r"(?<![\w.])-(\d)", r"minus \1", text)
+    text = re.sub(r"\bEPS\b", "earnings per share", text)
     text = re.sub(r"^8-K filed:\s*", "", text)  # the filing type is said separately
     text = text.replace("/", " or ")
     text = text.replace("%", " percent").replace("&", " and ").replace("->", " to ")
@@ -66,7 +75,14 @@ def _story(i: NewsItem) -> str:
     if i.category == "analyst":
         return f"Analyst action: {title}."
     if i.publisher and i.publisher not in ("SEC", "NVIDIA"):
-        return f"From {PUBLISHERS.get(i.publisher, clean(i.publisher))}: {title}."
+        names = [PUBLISHERS.get(o, clean(o)) for o in i.outlets]
+        if len(names) == 1:
+            who = names[0]
+        elif len(names) <= 3:
+            who = ", ".join(names[:-1]) + " and " + names[-1]
+        else:
+            who = f"{names[0]}, {names[1]} and {len(names) - 2} other outlets"
+        return f"From {who}: {title}."
     return f"{title}."
 
 
@@ -87,7 +103,7 @@ def build(day: pd.Timestamp, flags: pd.DataFrame, returns: pd.DataFrame,
     else:
         lines.append("That is within its normal range.")
 
-    others = [c for c in config.BENCHMARKS if c != config.SECTOR_BENCHMARK]
+    others = [c for c in config.BENCHMARKS if c != config.SECTOR_ETF]
     market = ", and ".join(_move(SPOKEN_NAMES.get(c, c), returns.loc[day, c]) for c in others)
     lines += [f"In the wider market, {market}.", ""]
 
