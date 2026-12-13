@@ -18,6 +18,12 @@ class NewsItem:
     publisher: str = ""  # e.g. "The Wall Street Journal" when the feed tells us
     category: str = "news"  # filing | press | analyst | news | peer | macro
     detail: str = ""
+    also: tuple[str, ...] = ()  # other outlets that carried the same story (set by clustering)
+    write_ups: int = 1  # distinct headlines in the story; a syndicated copy (same headline) adds 0
+
+    @property
+    def outlets(self) -> tuple[str, ...]:
+        return tuple(o for o in (self.publisher, *self.also) if o)
 
 
 @dataclass

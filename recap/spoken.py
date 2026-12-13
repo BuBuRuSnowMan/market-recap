@@ -9,10 +9,10 @@ import re
 
 import pandas as pd
 
-from recap import config
+from recap import attribution, config
 from recap.models import NewsItem
 
-MAX_STORIES = 5  # a listener can hold about five items; the Markdown keeps the full list
+MAX_STORIES = attribution.TOP_STORIES  # a listener can hold about five items; the Markdown keeps the full list
 
 # How each ticker should sound.
 SPOKEN_NAMES = {
@@ -67,7 +67,14 @@ def _story(i: NewsItem) -> str:
     if i.category == "analyst":
         return f"Analyst action: {title}."
     if i.publisher and i.publisher not in ("SEC", "NVIDIA"):
-        return f"From {PUBLISHERS.get(i.publisher, clean(i.publisher))}: {title}."
+        names = [PUBLISHERS.get(o, clean(o)) for o in i.outlets]
+        if len(names) == 1:
+            who = names[0]
+        elif len(names) <= 3:
+            who = ", ".join(names[:-1]) + " and " + names[-1]
+        else:
+            who = f"{names[0]}, {names[1]} and {len(names) - 2} other outlets"
+        return f"From {who}: {title}."
     return f"{title}."
 
 
