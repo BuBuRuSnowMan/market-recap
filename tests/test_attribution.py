@@ -94,7 +94,9 @@ def test_half_day_window_ends_at_1pm():
 
 
 def test_duplicate_story_keeps_finnhub_copy_over_google():
-    google = NewsItem(datetime(2026, 12, 11, 8, tzinfo=timezone.utc), "Google News", "Nvidia wins deal")
+    # 08:00 UTC is Google's "date only" stamp; the feed marks it in `detail`.
+    google = NewsItem(datetime(2026, 12, 11, 8, tzinfo=timezone.utc), "Google News", "Nvidia wins deal",
+                      detail="Google gave a date only; this story may not be from this session.")
     finnhub = NewsItem(datetime(2026, 12, 11, 14, 32, tzinfo=timezone.utc), "Finnhub", "Nvidia wins deal")
     ranked = attribution.rank_and_dedupe([google, finnhub])  # Google listed first on purpose
     assert ranked == [finnhub]
@@ -162,3 +164,21 @@ def test_same_outlet_or_syndicator_copies_add_no_breadth():
     ranked = attribution.rank_and_dedupe(items)
     assert len(ranked) == 2
     assert all(i.write_ups == 1 for i in ranked)
+
+
+def test_cluster_keeps_first_release_time_and_phase():
+    day = pd.Timestamp("2026-12-11")
+    early = NewsItem(datetime(2026, 12, 11, 12, 5, tzinfo=timezone.utc), "Finnhub",
+                     "Nvidia board approves new buyback program", publisher="CNBC")
+    late = NewsItem(datetime(2026, 12, 11, 16, 0, tzinfo=timezone.utc), "Finnhub",
+                    "Nvidia board approves new buyback program worth billions", publisher="Reuters")
+    ranked = attribution.rank_and_dedupe([late, early])  # Reuters (top tier) represents the story
+    assert len(ranked) == 1
+    assert ranked[0].published == early.published         # ...but keeps CNBC's earlier time
+    assert attribution.market_phase(ranked[0], day) == "before the open"   # 7:05am New York
+    assert attribution.market_phase(late, day) == "during the session"     # 11:00am New York
+
+
+def test_previous_evening_news_is_labelled_after_the_previous_close():
+    item = NewsItem(datetime(2026, 11, 17, 21, 20, tzinfo=timezone.utc), "SEC EDGAR", "8-K", category="filing")
+    assert attribution.market_phase(item, pd.Timestamp("2026-11-18")) == "after the previous close"

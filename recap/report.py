@@ -3,14 +3,18 @@ from datetime import datetime
 
 import pandas as pd
 
-from recap import config
+from recap import attribution, config
 from recap.models import NewsItem, SourceResult
 
 MAX_HEADLINES = 15  # beyond this a reader stops reading; ranking puts the best first
 
 
-def _fmt_item(i: NewsItem) -> str:
-    when = i.published.astimezone(config.MARKET_TZ).strftime("%a %H:%M ET")
+def _fmt_item(i: NewsItem, day: pd.Timestamp) -> str:
+    # First-release time in New York, plus which part of the window it fell in:
+    # "before the open" news can only explain the overnight gap.
+    phase = attribution.market_phase(i, day)
+    when = ("date only" if phase == "time unknown"
+            else f"{i.published.astimezone(config.MARKET_TZ):%a %H:%M} ET, {phase}")
     outlets = [o for o in i.outlets if o not in ("SEC", "NVIDIA")]
     who = f" ({', '.join(outlets)})" if outlets else ""
     title = f"[{i.title}]({i.url})" if i.url else i.title
@@ -59,7 +63,7 @@ def build(day: pd.Timestamp, flags: pd.DataFrame, returns: pd.DataFrame,
         f"most explanatory first.",
         "",
     ]
-    lines += [_fmt_item(i) for i in news[:MAX_HEADLINES]] or ["- No matching news found."]
+    lines += [_fmt_item(i, day) for i in news[:MAX_HEADLINES]] or ["- No matching news found."]
     if len(news) > MAX_HEADLINES:
         lines.append(f"- ...and {len(news) - MAX_HEADLINES} more.")
 

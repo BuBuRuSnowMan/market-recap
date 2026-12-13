@@ -6,6 +6,7 @@ whole sentences, no symbols, numbers said the way a person would say them.
 Mixing both into one file would make each worse.
 """
 import re
+from datetime import datetime
 
 import pandas as pd
 
@@ -77,7 +78,36 @@ def clean(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip(" -:;")
 
 
-def _story(i: NewsItem) -> str:
+def spoken_time(t: datetime, day: pd.Timestamp) -> str:
+    """When a story came out, as a listener would say it, in New York time.
+
+    7:05 -> "at 7:05 in the morning"; previous evening -> "yesterday at 6:10 in the
+    evening"; over a weekend -> "on Saturday at ...". Morning/afternoon/evening
+    instead of "a m / p m", which speech engines read inconsistently.
+    """
+    local = t.astimezone(config.MARKET_TZ)
+    h, m = local.hour, local.minute
+    part = ("at night" if h < 5 else "in the morning" if h < 12
+            else "in the afternoon" if h < 17 else "in the evening" if h < 21 else "at night")
+    clock = f"{(h % 12) or 12}" + (f":{m:02d}" if m else "")
+    if h == 12 and m == 0:
+        clock, part = "noon", ""
+    days_back = (day.date() - local.date()).days
+    when = "" if days_back == 0 else "yesterday " if days_back == 1 else f"on {local:%A} "
+    return f"{when}at {clock} {part}".strip()
+
+
+def _story(i: NewsItem, day: pd.Timestamp | None = None) -> str:
+    text = _story_body(i)
+    if day is None:
+        return text
+    phase = attribution.market_phase(i, day)
+    if phase == "time unknown":
+        return f"Time not known. {text}"
+    return f"{spoken_time(i.published, day)[0].upper()}{spoken_time(i.published, day)[1:]}, {phase}. {text}"
+
+
+def _story_body(i: NewsItem) -> str:
     title = clean(i.title).rstrip(".!?")
     if i.category == "filing" and i.source == "SEC EDGAR":
         return f"In a filing with the S E C: {title}."
@@ -129,7 +159,7 @@ def build(day: pd.Timestamp, flags: pd.DataFrame, returns: pd.DataFrame,
     if stories:
         lines.append(f"Here {'is the top story' if len(stories) == 1 else f'are the top {len(stories)} stories'}"
                      " that may explain the move.")
-        lines += [f"{n}. {_story(i)}" for n, i in enumerate(stories, 1)]
+        lines += [f"{n}. {_story(i, day)}" for n, i in enumerate(stories, 1)]
     else:
         lines.append("No company news was found for this session.")
     lines += ["", "These headlines are possible explanations, not proven causes. End of recap."]

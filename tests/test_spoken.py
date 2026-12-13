@@ -47,3 +47,11 @@ def test_missing_benchmark_never_says_nan():
     assert "nan" not in text.lower()
     assert "was not available" in text
     assert "comparison with its sector is not available" in text
+
+
+def test_story_times_are_spoken_naturally():
+    day = pd.Timestamp("2026-12-11")
+    assert spoken.spoken_time(datetime(2026, 12, 11, 12, 5, tzinfo=timezone.utc), day) == "at 7:05 in the morning"
+    assert spoken.spoken_time(datetime(2026, 12, 10, 23, 10, tzinfo=timezone.utc), day) == "yesterday at 6:10 in the evening"
+    assert spoken.spoken_time(datetime(2026, 12, 7, 19, 0, tzinfo=timezone.utc), pd.Timestamp("2026-12-08")) == "yesterday at 2 in the afternoon"
+    assert spoken.spoken_time(datetime(2026, 12, 5, 15, 0, tzinfo=timezone.utc), pd.Timestamp("2026-12-07")) == "on Saturday at 10 in the morning"

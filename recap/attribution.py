@@ -44,8 +44,38 @@ def _nyse_closes() -> pd.Series:
     the wrong day. Exchange calendars are fiddly; a maintained library beats
     a hand-written list of holidays.
     """
-    sched = mcal.get_calendar("XNYS").schedule("1999-01-01", "2035-12-31")
-    return sched["market_close"]
+    return _nyse_schedule()["market_close"]
+
+
+@lru_cache(maxsize=1)
+def _nyse_schedule() -> pd.DataFrame:
+    return mcal.get_calendar("XNYS").schedule("1999-01-01", "2035-12-31")
+
+
+def market_open(day: pd.Timestamp) -> datetime:
+    """When the market opened on `day`, in UTC (9:30am New York)."""
+    return _nyse_schedule()["market_open"].loc[pd.Timestamp(day.date())].to_pydatetime()
+
+
+def time_known(item: NewsItem) -> bool:
+    """False for Google stories that came with a date but no time of day."""
+    return not (item.source == "Google News" and "date only" in item.detail)
+
+
+def market_phase(item: NewsItem, day: pd.Timestamp) -> str:
+    """Which part of the session window the news landed in.
+
+    The window is [previous close, this close), so a story is either
+    "after the previous close" / "before the open" (it can only show up in the
+    overnight gap) or "during the session" (it can show up in the intraday move).
+    """
+    if not time_known(item):
+        return "time unknown"
+    if item.published >= market_open(day):
+        return "during the session"
+    # Both of these feed the overnight gap; naming them apart reads more naturally.
+    local_day = item.published.astimezone(config.MARKET_TZ).date()
+    return "before the open" if local_day == day.date() else "after the previous close"
 
 
 def market_close(day: pd.Timestamp) -> datetime:
@@ -137,6 +167,19 @@ def same_story(a: NewsItem, b: NewsItem) -> bool:
     return shared >= MIN_SHARED_WORDS and shared / len(wa | wb) >= MIN_JACCARD
 
 
+def _first_release(story: NewsItem, other: NewsItem) -> NewsItem:
+    """Keep the EARLIEST known publish time of a merged story (its first release).
+
+    A date-only Google stamp never wins over a real time, and a real time
+    replaces a date-only stamp.
+    """
+    if not time_known(other):
+        return story
+    if not time_known(story) or other.published < story.published:
+        return replace(story, published=other.published, detail="" if not time_known(story) else story.detail)
+    return story
+
+
 def cluster_stories(items: list[NewsItem]) -> list[NewsItem]:
     """Merge media items about the same story into one, listing the other outlets.
 
@@ -147,6 +190,7 @@ def cluster_stories(items: list[NewsItem]) -> list[NewsItem]:
         if item.category in STORY_CATEGORIES:
             for n, story in enumerate(stories):
                 if story.category == item.category and same_story(story, item):
+                    story = stories[n] = _first_release(story, item)
                     new = tuple(o for o in item.outlets if o not in story.outlets)
                     # Only a NEW, independent newsroom adds breadth. The same outlet
                     # seen twice (Finnhub + Google copies) or a syndicator re-posting
@@ -221,9 +265,10 @@ def rank_and_dedupe(items: list[NewsItem]) -> list[NewsItem]:
         if not key or is_tv_segment(item):
             continue
         if key in seen:  # identical headline from another outlet: remember the outlet
-            kept = unique[seen[key]]
+            kept = _first_release(unique[seen[key]], item)
             if item.publisher and item.publisher not in kept.outlets:
-                unique[seen[key]] = replace(kept, also=kept.also + (item.publisher,))
+                kept = replace(kept, also=kept.also + (item.publisher,))
+            unique[seen[key]] = kept
             continue
         seen[key] = len(unique)
         unique.append(item)

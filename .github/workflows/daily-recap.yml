@@ -1,13 +1,14 @@
 # Runs the NVDA recap every weekday after the US close and commits the report.
 #
 # WHY these choices:
-# - Everything follows US market time (BuBa, 13 Dec): the report is built 15
+# - Everything follows US market time (BuBa, 13 Dec): the report is built 17
 #   minutes after the NYSE close (time for Yahoo's official closing prints), and
-#   the Claude news message follows 30 minutes after the close.
+#   the Claude news message follows 32 minutes after the close (BuBa moved
+#   both 2 minutes later on 13 Dec).
 #   GitHub cron is UTC-only and ignores daylight saving, so we list every UTC
-#   time that can be "close + 15 min":
-#     20:15 UTC = 4:15pm New York in summer (EDT)   21:15 UTC = 4:15pm in winter (EST)
-#     17:15 UTC = 1:15pm on a summer half-day        18:15 UTC = 1:15pm on a winter half-day
+#   time that can be "close + 17 min":
+#     20:17 UTC = 4:17pm New York in summer (EDT)   21:17 UTC = 4:17pm in winter (EST)
+#     17:17 UTC = 1:17pm on a summer half-day        18:17 UTC = 1:17pm on a winter half-day
 #   On any given day only one of them falls just after that day's close. The
 #   others either come before the close (run_daily.py then looks at the previous
 #   session, finds it already reported, and exits in seconds) or after the
@@ -26,7 +27,7 @@ name: Daily NVDA recap
 
 on:
   schedule:
-    - cron: "15 17,18,20,21 * * 1-5"   # Mon-Fri: close + 15 min (see above)
+    - cron: "17 17,18,20,21 * * 1-5"   # Mon-Fri: close + 17 min (see above)
   pull_request:                # dry run on every PR: tests the keys live, commits nothing
   workflow_dispatch:           # a "Run workflow" button in the Actions tab, for testing
     inputs:
