@@ -44,7 +44,7 @@ def fetch(start: datetime, end: datetime) -> SourceResult:
         ratings = ticker.upgrades_downgrades
         for ts, row in (ratings if ratings is not None else pd.DataFrame()).iterrows():
             when = _to_utc(ts)
-            if start < when <= end:
+            if start <= when < end:
                 result.items.append(NewsItem(when, NAME, _rating_title(row),
                                              publisher=row["Firm"], category="analyst"))
     except Exception as exc:
@@ -53,7 +53,7 @@ def fetch(start: datetime, end: datetime) -> SourceResult:
     try:
         for ts, row in ticker.earnings_dates.iterrows():
             when = _to_utc(ts)
-            if start < when <= end and pd.notna(row.get("Reported EPS")):
+            if start <= when < end and pd.notna(row.get("Reported EPS")):
                 title = (f"Earnings reported: EPS ${row['Reported EPS']:.2f} vs "
                          f"${row['EPS Estimate']:.2f} expected ({row['Surprise(%)']:+.1f}% surprise)")
                 result.items.append(NewsItem(when, NAME, title, category="filing"))
