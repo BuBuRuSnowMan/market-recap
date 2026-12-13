@@ -1,0 +1,54 @@
+"""Entry point. Run after the US close:
+
+    python run_daily.py                  # latest trading day
+    python run_daily.py --date 2026-11-20  # a specific past day
+
+Writes reports/YYYY-MM-DD.md and reports/YYYY-MM-DD.png, and prints a one-line summary.
+"""
+import argparse
+import os
+from datetime import date, timedelta
+
+import pandas as pd
+
+from recap import attribution, chart, config, prices, report
+from recap.sources import ALL_SOURCES, analyst
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--date", help="trading day to report on (YYYY-MM-DD); default: latest")
+    args = parser.parse_args()
+
+    # 1. Prices. Fetch extra history so the 60-day volatility is warm on day one of the chart.
+    end = (pd.Timestamp(args.date) if args.date else pd.Timestamp(date.today())) + timedelta(days=1)
+    start = end - timedelta(days=config.CHART_LOOKBACK_DAYS + 120)
+    closes = prices.load_closes(start.date().isoformat(), end.date().isoformat())
+    returns = prices.daily_returns(closes)
+    flags = attribution.flag_notable(returns)
+
+    day = closes.index[-1]
+    if args.date and day.date() != pd.Timestamp(args.date).date():
+        raise SystemExit(f"{args.date} was not a trading day (last one before it: {day:%Y-%m-%d})")
+    prev = attribution.previous_trading_day(closes.index, day)
+
+    # 2. News from every source, in the window between the two closes.
+    win_start, win_end = attribution.session_window(day, prev)
+    results = [src.fetch(win_start, win_end) for src in ALL_SOURCES]
+    news = attribution.rank_and_dedupe(
+        attribution.in_window([i for r in results for i in r.items], win_start, win_end))
+
+    # 3. Outputs.
+    os.makedirs(config.REPORTS_DIR, exist_ok=True)
+    stem = day.strftime("%Y-%m-%d")
+    chart.plot(closes, flags, os.path.join(config.REPORTS_DIR, f"{stem}.png"))
+    md, message = report.build(day, flags, returns, news, results, f"{stem}.png",
+                               analyst.next_earnings_date())
+    with open(os.path.join(config.REPORTS_DIR, f"{stem}.md"), "w") as fh:
+        fh.write(md)
+    print(message)
+
+
+if __name__ == "__main__":
+    main()
