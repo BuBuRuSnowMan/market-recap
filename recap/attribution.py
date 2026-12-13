@@ -79,8 +79,30 @@ TOP_TIER_PUBLISHERS = ("wall street journal", "wsj", "reuters", "bloomberg",
                        "financial times", "cnbc", "barron", "new york times")
 
 
+# TV show segments ("Fast Money traders discuss...") are listings, not reporting:
+# there is no article behind them to read, so they never explain a move.
+TV_SEGMENTS = ("fast money", "mad money", "halftime report", "closing bell",
+               "squawk box", "squawk on the street", "power lunch")
+# Headlines naming the company are more likely to explain its move than
+# general "AI stocks" pieces from the same outlet.
+COMPANY_WORDS = ("nvidia", "nvda", "jensen huang")
+MAX_PER_PUBLISHER = 2  # stops one prolific outlet filling the whole top 5
+
+
+def names_company(item: NewsItem) -> bool:
+    return any(w in item.title.lower() for w in COMPANY_WORDS)
+
+
+def is_tv_segment(item: NewsItem) -> bool:
+    return any(w in item.title.lower() for w in TV_SEGMENTS)
+
+
 def rank_and_dedupe(items: list[NewsItem]) -> list[NewsItem]:
-    """Drop near-duplicate headlines and sort the most explanatory first."""
+    """Drop duplicates and TV segments, then sort the most explanatory first.
+
+    Media stories beyond MAX_PER_PUBLISHER from one outlet are moved to the
+    end, not deleted, so they still appear in the full Markdown report.
+    """
     seen: set[str] = set()
     unique = []
     # Visit sources with true publish times first, so when the same story comes
@@ -88,7 +110,7 @@ def rank_and_dedupe(items: list[NewsItem]) -> list[NewsItem]:
     # sorted() is stable, so the original order is kept within each group.
     for item in sorted(items, key=lambda i: i.source == "Google News"):
         key = "".join(ch for ch in item.title.lower() if ch.isalnum())[:80]
-        if key and key not in seen:
+        if key and key not in seen and not is_tv_segment(item):
             seen.add(key)
             unique.append(item)
 
@@ -96,9 +118,19 @@ def rank_and_dedupe(items: list[NewsItem]) -> list[NewsItem]:
         top_tier = any(p in i.publisher.lower() for p in TOP_TIER_PUBLISHERS)
         # Finnhub has true publish times; Google's can be update times. Prefer the former.
         reliable_time = i.source != "Google News"
-        return (CATEGORY_RANK.get(i.category, 0), top_tier, reliable_time, i.published)
+        return (CATEGORY_RANK.get(i.category, 0), names_company(i), top_tier,
+                reliable_time, i.published)
 
-    return sorted(unique, key=score, reverse=True)
+    ranked, overflow, per_outlet = [], [], {}
+    for item in sorted(unique, key=score, reverse=True):
+        if item.category == "news":
+            outlet = item.publisher.strip().lower()
+            per_outlet[outlet] = per_outlet.get(outlet, 0) + 1
+            if per_outlet[outlet] > MAX_PER_PUBLISHER:
+                overflow.append(item)
+                continue
+        ranked.append(item)
+    return ranked + overflow
 
 
 def previous_trading_day(index: pd.DatetimeIndex, day: pd.Timestamp) -> pd.Timestamp:

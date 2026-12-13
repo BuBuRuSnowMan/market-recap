@@ -95,3 +95,22 @@ def test_duplicate_story_keeps_finnhub_copy_over_google():
     finnhub = NewsItem(datetime(2026, 12, 11, 14, 32, tzinfo=timezone.utc), "Finnhub", "Nvidia wins deal")
     ranked = attribution.rank_and_dedupe([google, finnhub])  # Google listed first on purpose
     assert ranked == [finnhub]
+
+
+def test_ranking_drops_tv_caps_outlets_and_prefers_company_headlines():
+    t = datetime(2026, 12, 11, 15, tzinfo=timezone.utc)
+    items = [
+        NewsItem(t, "g", "Fast Money traders discuss AI's wild week", publisher="CNBC"),
+        NewsItem(t, "g", "Chip stocks rally on AI hopes", publisher="CNBC"),
+        NewsItem(t, "g", "Nvidia wins Saudi order", publisher="CNBC"),
+        NewsItem(t, "g", "Nvidia guidance in focus", publisher="CNBC"),
+        NewsItem(t, "g", "Jensen Huang to visit Beijing", publisher="CNBC"),
+        NewsItem(t, "g", "Nvidia supplier update", publisher="Reuters"),
+    ]
+    ranked = attribution.rank_and_dedupe(items)
+    titles = [i.title for i in ranked]
+    assert not any("Fast Money" in x for x in titles)          # TV segment dropped
+    assert len(ranked) == 5                                       # nothing else deleted
+    assert sum(i.publisher == "CNBC" for i in ranked[:3]) == 2    # cap of 2 per outlet up top
+    assert ranked[-1].title == "Chip stocks rally on AI hopes"    # off-topic + over cap goes last
+    assert all(attribution.names_company(i) for i in ranked[:3])
