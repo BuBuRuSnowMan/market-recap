@@ -75,7 +75,7 @@ def plot(closes: pd.DataFrame, flags: pd.DataFrame, path: str) -> str:
     ax.set_ylim(lo - 0.40 * (hi - lo), hi + 0.25 * (hi - lo))  # room for labels above and below
 
     last_day = c.index[-1]
-    ax.set_title(f"{config.TICKER} vs {b} (semiconductor ETF), {c.index[0]:%d %b %Y} to {last_day:%d %b %Y}",
+    ax.set_title(f"{config.TICKER} vs {config.SECTOR_BENCHMARK_LONG}, {c.index[0]:%d %b %Y} to {last_day:%d %b %Y}",
                  loc="left", color=TEXT, fontsize=12, fontweight="bold", pad=20)
     ax.text(0, 1.015, f"Dots mark notable {t} days: {t} beat or lagged {b} by more than "
             f"{config.Z_THRESHOLD:g} std devs, or {t} moved more than {config.ABS_MOVE_THRESHOLD:.0%}",

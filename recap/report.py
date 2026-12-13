@@ -28,7 +28,7 @@ def build(day: pd.Timestamp, flags: pd.DataFrame, returns: pd.DataFrame,
     verdict = "NOTABLE MOVE" if row["notable"] else "Normal day"
     z = f"{row['z']:+.1f}" if pd.notna(row["z"]) else "n/a"
 
-    bench_lines = "\n".join(f"| {col} | {returns.loc[day, col]:+.2%} |" for col in config.BENCHMARKS)
+    bench_lines = "\n".join(f"| {col} | {returns.loc[day, col]:+.2%} |" for col in [*config.BENCHMARKS, config.SECTOR_BENCHMARK])
     lines = [
         f"# {config.COMPANY_NAME} ({t}) daily recap: {day:%A %d %B %Y}",
         "",
