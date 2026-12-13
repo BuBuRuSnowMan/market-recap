@@ -69,6 +69,10 @@ def main() -> None:
     with open(os.path.join(config.REPORTS_DIR, f"{stem}.md"), "w") as fh:
         fh.write(md)
     print(message)
+    # Source health on the following lines: shows up in the GitHub Actions summary,
+    # so a dead feed is visible without opening the report.
+    for r in results:
+        print(f"- {r.name}: {len(r.items)} items, {r.error or 'ok'}")
 
 
 if __name__ == "__main__":

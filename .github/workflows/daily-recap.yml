@@ -83,5 +83,5 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
-          git commit -m "Daily recap: $(head -c 200 message.txt)"
+          git commit -m "Daily recap: $(head -n 1 message.txt | cut -c 1-200)"
           git push
