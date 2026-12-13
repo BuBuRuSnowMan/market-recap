@@ -1,10 +1,17 @@
 # Runs the NVDA recap every weekday after the US close and commits the report.
 #
 # WHY these choices:
-# - Cron is in UTC and ignores daylight saving. 21:30 UTC is 4:30pm New York in
-#   winter and 5:30pm in summer, so it is always after the 4pm close
-#   (9:30pm London in winter, 10:30pm in summer). GitHub can start scheduled
-#   jobs 5-30 minutes late; that's fine here.
+# - Cron is in UTC and ignores daylight saving, but BuBa's message goes out at
+#   10pm LONDON time, which is 22:00 UTC in winter and 21:00 UTC in summer. So
+#   there are two runs, 15-20 minutes after each possible close time:
+#     20:20 UTC = 4:20pm New York in summer (EDT). In winter it is before the
+#                 4pm close, so run_daily.py reports the previous session, which
+#                 is already done, and exits.
+#     21:20 UTC = 4:20pm New York in winter (EST). In summer that day is already
+#                 reported, so it exits.
+#   Either way the report lands ~40 minutes before 10pm London. (UK and US
+#   switch clocks on different dates; in those gap weeks this still works.)
+#   GitHub can start scheduled jobs late; the 10pm task waits and retries.
 # - Holidays need no special handling: run_daily.py skips a day it already reported.
 # - Tests run first. If the rules are broken, we'd rather get no report than a wrong one.
 # - Keys and the SEC contact (SEC_USER_AGENT) come from repository secrets;
@@ -18,7 +25,8 @@ name: Daily NVDA recap
 
 on:
   schedule:
-    - cron: "30 21 * * 1-5"   # Mon-Fri 21:30 UTC
+    - cron: "20 20 * * 1-5"   # Mon-Fri 20:20 UTC: the summer (EDT) run
+    - cron: "20 21 * * 1-5"   # Mon-Fri 21:20 UTC: the winter (EST) run
   pull_request:                # dry run on every PR: tests the keys live, commits nothing
   workflow_dispatch:           # a "Run workflow" button in the Actions tab, for testing
     inputs:

@@ -28,11 +28,6 @@ def main() -> None:
     start = end - timedelta(days=config.CHART_LOOKBACK_DAYS + 120)
     closes = prices.load_closes(start.date().isoformat(), end.date().isoformat())
     returns = prices.daily_returns(closes)
-    # Replace "NVDA vs SMH" with "NVDA vs SMH ex-NVDA". On the scheduled run
-    # (no --date) also record today's weight to build a real weight history.
-    closes, returns = benchmark.add_ex_benchmark(closes, returns, record=not args.date)
-    flags = attribution.flag_notable(returns)
-
     # During market hours Yahoo returns today's bar with a LIVE price, not a close.
     # Reporting it would compare a half-finished day with finished ones, so we
     # only accept a day once it has closed plus a 15-minute buffer for final prints.
@@ -42,8 +37,14 @@ def main() -> None:
         if args.date:
             raise SystemExit(f"{args.date} hasn't closed yet; run after the close + 15 minutes")
         print(f"Note: {last:%d %b} is still trading; reporting the previous session instead.")
-        closes = closes.iloc[:-1]
-        returns, flags = returns.iloc[:-1], flags.iloc[:-1]
+        closes, returns = closes.iloc[:-1], returns.iloc[:-1]
+
+    # Replace "NVDA vs SMH" with "NVDA vs SMH ex-NVDA". On the scheduled run
+    # (no --date) also record today's weight to build a real weight history.
+    # This comes AFTER the still-trading check, so an early run never records a
+    # weight against a day that hasn't closed.
+    closes, returns = benchmark.add_ex_benchmark(closes, returns, record=not args.date)
+    flags = attribution.flag_notable(returns)
 
     day = closes.index[-1]
     if args.date and day.date() != pd.Timestamp(args.date).date():
