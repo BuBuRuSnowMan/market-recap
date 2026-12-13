@@ -2,7 +2,7 @@
 
 Run with:  pytest -q
 """
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import numpy as np
 import pandas as pd
@@ -72,7 +72,10 @@ def test_ranking_puts_filings_first_and_drops_duplicates():
         NewsItem(t, "sec", "8-K filed", category="filing"),
     ]
     ranked = attribution.rank_and_dedupe(items)
+    # The syndicated duplicate is merged (both outlets listed) but counts as ONE write-up,
+    # so it gains no breadth and the WSJ story still ranks above it.
     assert [i.title for i in ranked] == ["8-K filed", "Nvidia faces export probe", "Nvidia shares slip"]
+    assert ranked[2].outlets == ("Some Blog", "Other Blog")
 
 
 def test_earnings_stamped_exactly_at_close_count_for_next_day():
@@ -95,3 +98,67 @@ def test_duplicate_story_keeps_finnhub_copy_over_google():
     finnhub = NewsItem(datetime(2026, 12, 11, 14, 32, tzinfo=timezone.utc), "Finnhub", "Nvidia wins deal")
     ranked = attribution.rank_and_dedupe([google, finnhub])  # Google listed first on purpose
     assert ranked == [finnhub]
+
+
+def test_ranking_drops_tv_caps_outlets_and_prefers_company_headlines():
+    t = datetime(2026, 12, 11, 15, tzinfo=timezone.utc)
+    items = [
+        NewsItem(t, "g", "Fast Money traders discuss AI's wild week", publisher="CNBC"),
+        NewsItem(t, "g", "Chip stocks rally on AI hopes", publisher="CNBC"),
+        NewsItem(t, "g", "Nvidia wins Saudi order", publisher="CNBC"),
+        NewsItem(t, "g", "Nvidia guidance in focus", publisher="CNBC"),
+        NewsItem(t, "g", "Jensen Huang to visit Beijing", publisher="CNBC"),
+        NewsItem(t, "g", "Nvidia supplier update", publisher="Reuters"),
+    ]
+    ranked = attribution.rank_and_dedupe(items)
+    titles = [i.title for i in ranked]
+    assert not any("Fast Money" in x for x in titles)          # TV segment dropped
+    assert len(ranked) == 5                                       # nothing else deleted
+    assert sum(i.publisher == "CNBC" for i in ranked[:3]) == 2    # cap of 2 per outlet up top
+    assert ranked[-1].title == "Chip stocks rally on AI hopes"    # off-topic + over cap goes last
+    assert all(attribution.names_company(i) for i in ranked[:3])
+
+
+def test_same_story_from_several_outlets_becomes_one_item_ranked_by_breadth():
+    t = datetime(2026, 12, 11, 15, tzinfo=timezone.utc)
+    items = [
+        NewsItem(t, "g", "Nvidia board reinstates Huang as chief executive", publisher="Reuters"),
+        NewsItem(t, "g", "Nvidia board reinstates Jensen Huang as chief executive officer", publisher="CNBC"),
+        NewsItem(t, "g", "Board reinstates Huang as Nvidia chief executive", publisher="Barron's"),
+        NewsItem(t, "g", "Nvidia opens new Taiwan office", publisher="Some Blog"),
+    ]
+    ranked = attribution.rank_and_dedupe(items)
+    assert len(ranked) == 2
+    assert ranked[0].outlets == ("Reuters", "CNBC", "Barron's")  # top-tier copy represents the story
+
+
+def test_different_stories_are_not_merged():
+    t = datetime(2026, 12, 11, 15, tzinfo=timezone.utc)
+    a = NewsItem(t, "g", "Nvidia wins Saudi data center order", publisher="Reuters")
+    b = NewsItem(t, "g", "Nvidia faces Senate probe over China sales", publisher="WSJ")
+    assert not attribution.same_story(a, b)
+
+
+def test_single_outlet_scoop_keeps_a_top_five_slot():
+    t = datetime(2026, 12, 11, 15, tzinfo=timezone.utc)
+    pubs = ["Reuters", "CNBC", "Barron's", "Bloomberg"]
+    # five different stories, each written up separately by four outlets
+    widely = [NewsItem(t, "g", f"Nvidia {w} alpha{w} beta{w} gamma{w} {p.lower()}", publisher=p)
+              for w in ("one", "two", "three", "four", "five") for p in pubs]
+    scoop = NewsItem(t - timedelta(hours=3), "g", "Nvidia weighs exit from China market", publisher="The Wall Street Journal")
+    ranked = attribution.rank_and_dedupe(widely + [scoop])
+    assert scoop.title in [i.title for i in ranked[:5]]
+    assert sum(len(i.outlets) > 1 for i in ranked[:5]) == 4
+
+
+def test_same_outlet_or_syndicator_copies_add_no_breadth():
+    t = datetime(2026, 12, 11, 15, tzinfo=timezone.utc)
+    items = [
+        NewsItem(t, "Finnhub", "StoneX sees 56% upside for NVIDIA shares", publisher="Yahoo"),
+        NewsItem(t, "Google News", "StoneX sees 56% upside for NVIDIA shares, here's how", publisher="Yahoo"),
+        NewsItem(t, "g", "Nvidia vs SK Hynix which AI stock is better buy", publisher="The Motley Fool"),
+        NewsItem(t, "g", "Nvidia vs. SK Hynix: which AI stock is the better buy for 2027", publisher="Yahoo Finance"),
+    ]
+    ranked = attribution.rank_and_dedupe(items)
+    assert len(ranked) == 2
+    assert all(i.write_ups == 1 for i in ranked)

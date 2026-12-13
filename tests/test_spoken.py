@@ -26,3 +26,11 @@ def test_full_recap_has_no_markdown_or_symbols():
     assert "Nvidia rose 31.5 percent" in text
     assert "beat its sector by 16.4 percentage points" in text  # 0.1645 rounds to 16.4
     assert not re.search(r"[%$|*#\[\]<>`]|https?:", text)
+
+
+def test_clean_reads_money_and_signs_naturally():
+    from recap.spoken import clean
+    assert clean("EPS $2.68 vs $2.48 expected (+8.3% surprise)") == \
+        "earnings per share 2.68 dollars vs 2.48 dollars expected (plus 8.3 percent surprise)"
+    assert clean("Threatens Its $200 Billion Buyback") == "Threatens Its 200 billion dollars Buyback"
+    assert clean("S&P 500 -1.2%") == "S and P 500 minus 1.2 percent"

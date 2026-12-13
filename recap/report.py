@@ -11,7 +11,8 @@ MAX_HEADLINES = 15  # beyond this a reader stops reading; ranking puts the best 
 
 def _fmt_item(i: NewsItem) -> str:
     when = i.published.astimezone(config.MARKET_TZ).strftime("%a %H:%M ET")
-    who = f" ({i.publisher})" if i.publisher and i.publisher not in ("SEC", "NVIDIA") else ""
+    outlets = [o for o in i.outlets if o not in ("SEC", "NVIDIA")]
+    who = f" ({', '.join(outlets)})" if outlets else ""
     title = f"[{i.title}]({i.url})" if i.url else i.title
     line = f"- **{i.category}** · {when} · {title}{who}"
     if i.detail:
