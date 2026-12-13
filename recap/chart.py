@@ -45,7 +45,7 @@ def _place_numbers(fig, ax, points: list[tuple[pd.Timestamp, float]], taken: lis
         for dx, dy in _OFFSETS:
             txt = ax.annotate(str(n), (x, y), xytext=(dx, dy), textcoords="offset points",
                               ha="center", va="center", fontsize=8, fontweight="bold",
-                              color=NVDA_COLOR, zorder=4,
+                              color=TEXT, zorder=4,  # text ink, not series color
                               path_effects=[pe.withStroke(linewidth=2.5, foreground="white")])
             box = txt.get_window_extent(renderer).expanded(1.15, 1.15)
             inside = axes_box.contains(box.x0, box.y0) and axes_box.contains(box.x1, box.y1)
@@ -93,8 +93,10 @@ def build(closes: pd.DataFrame, flags: pd.DataFrame):
         a.grid(axis="y", color=GRID, lw=0.8)
         a.set_axisbelow(True)
     plt.setp(ax.get_xticklabels(), visible=False)
-    ax.axhline(100, color=MUTED, lw=0.8, ls=":")
-    ax.set_ylabel("Rebased (start = 100)", color=MUTED, fontsize=8)
+    # Reference line per the dataviz spec: dashed, secondary text color, named.
+    ax.axhline(100, color=MUTED, lw=1.0, dashes=(6, 4), zorder=1)
+    # Named in the axis label, not inline, so the name can never sit on the data lines.
+    ax.set_ylabel("Rebased: dashed line = 100 at start", color=MUTED, fontsize=8)
     axv.xaxis.set_major_formatter(mdates.DateFormatter("%b %Y"))
     ax.margins(x=0.01)
     lo, hi = rebased.min().min(), rebased.max().max()
@@ -143,7 +145,7 @@ def build(closes: pd.DataFrame, flags: pd.DataFrame):
             cell.set_text_props(color=MUTED, fontweight="bold")
             cell.set_height(cell.get_height() * 1.6)  # two-line header
         elif col == 0:
-            cell.set_text_props(color=NVDA_COLOR, fontweight="bold")
+            cell.set_text_props(color=TEXT, fontweight="bold")
     return fig, numbers + end_labels, table
 
 
