@@ -3,7 +3,7 @@
     python run_daily.py                  # latest trading day
     python run_daily.py --date 2026-11-20  # a specific past day
 
-Writes reports/YYYY-MM-DD.md and reports/YYYY-MM-DD.png, and prints a one-line summary.
+Writes reports/YYYY-MM-DD.md (to read), .txt (to listen to) and .png (chart), and prints a one-line summary.
 """
 import argparse
 import os
@@ -11,7 +11,7 @@ from datetime import date, datetime, timedelta, timezone
 
 import pandas as pd
 
-from recap import attribution, chart, config, prices, report
+from recap import attribution, chart, config, prices, report, spoken
 from recap.sources import ALL_SOURCES, analyst
 
 
@@ -68,6 +68,8 @@ def main() -> None:
                                analyst.next_earnings_date())
     with open(os.path.join(config.REPORTS_DIR, f"{stem}.md"), "w") as fh:
         fh.write(md)
+    with open(os.path.join(config.REPORTS_DIR, f"{stem}.txt"), "w") as fh:
+        fh.write(spoken.build(day, flags, returns, news))  # read-aloud version
     print(message)
     # Source health on the following lines: shows up in the GitHub Actions summary,
     # so a dead feed is visible without opening the report.
