@@ -31,3 +31,6 @@ Daily recap of US AI equities, starting with NVDA. Python.
   tickers as names, numbers as words) and `.png` (chart).
 - GitHub Actions builds and commits the report on weekdays at 21:30 UTC; a
   Claude scheduled task posts the `.txt` in the project chat at 22:17 UTC.
+- Charts: review every chart with the dataviz skill (aesthetics and data-ink)
+  before showing BuBa, then let BuBa take the final look. Labels must never
+  overlap (`tests/test_chart.py` guards this).
