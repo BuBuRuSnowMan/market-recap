@@ -40,7 +40,7 @@ def build(day: pd.Timestamp, flags: pd.DataFrame, returns: pd.DataFrame,
         f"![{t} chart]({chart_file})",
         "",
         "## What may explain the move",
-        f"News published between the previous close and this day's 4pm ET close, "
+        f"News published from the previous close up to this day's close, "
         f"most explanatory first.",
         "",
     ]

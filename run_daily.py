@@ -7,7 +7,7 @@ Writes reports/YYYY-MM-DD.md and reports/YYYY-MM-DD.png, and prints a one-line s
 """
 import argparse
 import os
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 import pandas as pd
 
@@ -27,6 +27,18 @@ def main() -> None:
     closes = prices.load_closes(start.date().isoformat(), end.date().isoformat())
     returns = prices.daily_returns(closes)
     flags = attribution.flag_notable(returns)
+
+    # During market hours Yahoo returns today's bar with a LIVE price, not a close.
+    # Reporting it would compare a half-finished day with finished ones, so we
+    # only accept a day once it has closed plus a 15-minute buffer for final prints.
+    now = datetime.now(timezone.utc)
+    last = closes.index[-1]
+    if now < attribution.market_close(last) + timedelta(minutes=15):
+        if args.date:
+            raise SystemExit(f"{args.date} hasn't closed yet; run after the close + 15 minutes")
+        print(f"Note: {last:%d %b} is still trading; reporting the previous session instead.")
+        closes = closes.iloc[:-1]
+        returns, flags = returns.iloc[:-1], flags.iloc[:-1]
 
     day = closes.index[-1]
     if args.date and day.date() != pd.Timestamp(args.date).date():
