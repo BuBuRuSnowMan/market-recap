@@ -9,6 +9,7 @@ stories often a date with no time (it then shows as 08:00 UTC). Such items
 are labelled in the report, and Finnhub (true publish times) ranks above them.
 """
 import calendar
+import time
 from datetime import datetime, timedelta, timezone
 
 import feedparser
@@ -60,6 +61,7 @@ def fetch(start: datetime, end: datetime) -> SourceResult:
 
     errors = []
     for peer_ticker, peer_name in config.PEERS.items():
+        time.sleep(1)  # be polite: Google answers rapid repeat queries with HTTP 429
         try:
             peer_items = _search(f'"{peer_name}" stock', start, end)[:PEER_HEADLINES_EACH]
         except Exception as exc:
