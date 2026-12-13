@@ -19,6 +19,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--date", help="trading day to report on (YYYY-MM-DD); default: latest")
+    parser.add_argument("--force", action="store_true",
+                        help="rewrite the report even if one already exists for that day")
     args = parser.parse_args()
 
     # 1. Prices. Fetch extra history so the 60-day volatility is warm on day one of the chart.
@@ -44,6 +46,13 @@ def main() -> None:
     if args.date and day.date() != pd.Timestamp(args.date).date():
         raise SystemExit(f"{args.date} was not a trading day (last one before it: {day:%Y-%m-%d})")
     prev = attribution.previous_trading_day(closes.index, day)
+
+    # On a market holiday the "latest session" is one we already reported.
+    # Stopping here keeps the scheduled job from rewriting (and re-committing) it.
+    md_path = os.path.join(config.REPORTS_DIR, f"{day:%Y-%m-%d}.md")
+    if os.path.exists(md_path) and not args.force:
+        print(f"Report for {day:%d %b %Y} already exists; nothing to do (use --force to rewrite).")
+        return
 
     # 2. News from every source, in the window between the two closes.
     win_start, win_end = attribution.session_window(day, prev)

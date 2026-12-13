@@ -1,0 +1,87 @@
+# Runs the NVDA recap every weekday after the US close and commits the report.
+#
+# WHY these choices:
+# - Cron is in UTC and ignores daylight saving. 21:30 UTC is 4:30pm New York in
+#   winter and 5:30pm in summer, so it is always after the 4pm close
+#   (9:30pm London in winter, 10:30pm in summer). GitHub can start scheduled
+#   jobs 5-30 minutes late; that's fine here.
+# - Holidays need no special handling: run_daily.py skips a day it already reported.
+# - Tests run first. If the rules are broken, we'd rather get no report than a wrong one.
+# - Keys come from repository secrets and are never printed.
+# - Scheduled runs only start once this file is on the default branch (main);
+#   the pull_request trigger lets us test it before that.
+
+name: Daily NVDA recap
+
+on:
+  schedule:
+    - cron: "30 21 * * 1-5"   # Mon-Fri 21:30 UTC
+  pull_request:                # dry run on every PR: tests the keys live, commits nothing
+  workflow_dispatch:           # a "Run workflow" button in the Actions tab, for testing
+    inputs:
+      date:
+        description: "Trading day to report (YYYY-MM-DD). Leave empty for the latest."
+        required: false
+
+permissions:
+  contents: write              # needed to commit the report back to the repo
+
+concurrency:
+  group: daily-recap           # never let two runs commit at the same time
+  cancel-in-progress: false
+
+jobs:
+  recap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Test the core rules
+        run: pytest -q
+
+      - name: Build the recap
+        env:
+          FINNHUB_API_KEY: ${{ secrets.FINNHUB_API_KEY }}
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+          SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT || 'market-recap personal research script' }}
+          RECAP_DATE: ${{ inputs.date }}
+        run: |
+          # Passing the input through an env var (not ${{ }} inside the script)
+          # stops a crafted input from being run as shell code.
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            python run_daily.py --force | tee message.txt
+          elif [ -n "$RECAP_DATE" ]; then
+            python run_daily.py --date "$RECAP_DATE" --force | tee message.txt
+          else
+            python run_daily.py | tee message.txt
+          fi
+          cat message.txt >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the report as a downloadable file (PR dry runs)
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: recap
+          path: reports/
+
+      - name: Commit the report
+        if: github.event_name != 'pull_request'
+        run: |
+          git add reports/
+          if git diff --cached --quiet; then
+            echo "No new report to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Daily recap: $(head -c 200 message.txt)"
+          git push
