@@ -149,3 +149,16 @@ def test_single_outlet_scoop_keeps_a_top_five_slot():
     ranked = attribution.rank_and_dedupe(widely + [scoop])
     assert scoop.title in [i.title for i in ranked[:5]]
     assert sum(len(i.outlets) > 1 for i in ranked[:5]) == 4
+
+
+def test_same_outlet_or_syndicator_copies_add_no_breadth():
+    t = datetime(2026, 12, 11, 15, tzinfo=timezone.utc)
+    items = [
+        NewsItem(t, "Finnhub", "StoneX sees 56% upside for NVIDIA shares", publisher="Yahoo"),
+        NewsItem(t, "Google News", "StoneX sees 56% upside for NVIDIA shares, here's how", publisher="Yahoo"),
+        NewsItem(t, "g", "Nvidia vs SK Hynix which AI stock is better buy", publisher="The Motley Fool"),
+        NewsItem(t, "g", "Nvidia vs. SK Hynix: which AI stock is the better buy for 2027", publisher="Yahoo Finance"),
+    ]
+    ranked = attribution.rank_and_dedupe(items)
+    assert len(ranked) == 2
+    assert all(i.write_ups == 1 for i in ranked)

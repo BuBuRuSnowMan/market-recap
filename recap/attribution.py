@@ -117,6 +117,15 @@ def _key_words(title: str) -> frozenset[str]:
     return frozenset(w for w in words if len(w) > 2 and w not in _GENERIC)
 
 
+# Portals that mostly re-post other newsrooms' articles: they never count as breadth.
+AGGREGATORS = ("yahoo", "nasdaq", "msn", "aol", "investing.com", "marketscreener",
+               "tradingview", "morningstar", "seeking alpha", "google")
+
+
+def is_aggregator(outlet: str) -> bool:
+    return any(a in outlet.lower() for a in AGGREGATORS)
+
+
 def same_story(a: NewsItem, b: NewsItem) -> bool:
     """Cheap, predictable test: two headlines share most of their distinctive words.
 
@@ -139,8 +148,12 @@ def cluster_stories(items: list[NewsItem]) -> list[NewsItem]:
             for n, story in enumerate(stories):
                 if story.category == item.category and same_story(story, item):
                     new = tuple(o for o in item.outlets if o not in story.outlets)
+                    # Only a NEW, independent newsroom adds breadth. The same outlet
+                    # seen twice (Finnhub + Google copies) or a syndicator re-posting
+                    # someone else's article (Yahoo, Nasdaq, MSN) adds nothing.
+                    gained = sum(1 for o in new if not is_aggregator(o))
                     stories[n] = replace(story, also=story.also + new,
-                                         write_ups=story.write_ups + item.write_ups)
+                                         write_ups=story.write_ups + min(gained, item.write_ups))
                     break
             else:
                 stories.append(item)
