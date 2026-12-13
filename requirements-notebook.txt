@@ -1,0 +1,4 @@
+# Extra packages for interactive research (Codespaces / notebooks).
+# Kept separate from requirements.txt so the daily GitHub Actions run stays small and fast.
+jupyterlab>=4.2
+ipykernel>=6.29
