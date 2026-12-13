@@ -55,7 +55,7 @@ jobs:
           SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT || 'market-recap personal research script' }}
           RECAP_DATE: ${{ inputs.date }}
         run: |
-          # Passing the input through an env var (not ${{ }} inside the script)
+          # Passing the input through an env var (never an inline expression in the script)
           # stops a crafted input from being run as shell code.
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             python run_daily.py --force | tee message.txt
