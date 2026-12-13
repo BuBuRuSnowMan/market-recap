@@ -1,0 +1,63 @@
+"""Turn one day's numbers and headlines into a Markdown report and a short message."""
+from datetime import datetime
+
+import pandas as pd
+
+from recap import config
+from recap.models import NewsItem, SourceResult
+
+MAX_HEADLINES = 15  # beyond this a reader stops reading; ranking puts the best first
+
+
+def _fmt_item(i: NewsItem) -> str:
+    when = i.published.astimezone(config.MARKET_TZ).strftime("%a %H:%M ET")
+    who = f" ({i.publisher})" if i.publisher and i.publisher not in ("SEC", "NVIDIA") else ""
+    title = f"[{i.title}]({i.url})" if i.url else i.title
+    line = f"- **{i.category}** · {when} · {title}{who}"
+    if i.detail:
+        line += f"\n  > {i.detail}"
+    return line
+
+
+def build(day: pd.Timestamp, flags: pd.DataFrame, returns: pd.DataFrame,
+          news: list[NewsItem], results: list[SourceResult], chart_file: str,
+          next_earnings: datetime | None) -> tuple[str, str]:
+    """Return (markdown report, one-paragraph summary message)."""
+    row = flags.loc[day]
+    t, b = config.TICKER, config.SECTOR_BENCHMARK
+    verdict = "NOTABLE MOVE" if row["notable"] else "Normal day"
+    z = f"{row['z']:+.1f}" if pd.notna(row["z"]) else "n/a"
+
+    bench_lines = "\n".join(f"| {col} | {returns.loc[day, col]:+.2%} |" for col in config.BENCHMARKS)
+    lines = [
+        f"# {config.COMPANY_NAME} ({t}) daily recap: {day:%A %d %B %Y}",
+        "",
+        f"**{verdict}.** {t} {row['ret']:+.2%} vs {b} {row['bench_ret']:+.2%} "
+        f"(excess {row['excess']:+.2%}, z-score {z}).",
+        "",
+        "| Ticker | Return |", "|---|---|", f"| **{t}** | **{row['ret']:+.2%}** |", bench_lines,
+        "",
+        f"![{t} chart]({chart_file})",
+        "",
+        "## What may explain the move",
+        f"News published from the previous close up to this day's close, "
+        f"most explanatory first.",
+        "",
+    ]
+    lines += [_fmt_item(i) for i in news[:MAX_HEADLINES]] or ["- No matching news found."]
+    if len(news) > MAX_HEADLINES:
+        lines.append(f"- ...and {len(news) - MAX_HEADLINES} more.")
+
+    if next_earnings:
+        lines += ["", f"Next earnings: {next_earnings.astimezone(config.MARKET_TZ):%d %b %Y}."]
+
+    lines += ["", "## Data sources", ""]
+    for r in results:
+        status = f"⚠️ {r.error}" if r.error else "ok"
+        lines.append(f"- {r.name}: {len(r.items)} items · {status}")
+    lines += ["", "_Rules-based draft: headlines are candidates, not proven causes._", ""]
+
+    top = news[0].title if news else "no matching news"
+    message = (f"{t} {row['ret']:+.2%} on {day:%d %b} vs {b} {row['bench_ret']:+.2%} "
+               f"({verdict.lower()}). Top item: {top}.")
+    return "\n".join(lines), message
