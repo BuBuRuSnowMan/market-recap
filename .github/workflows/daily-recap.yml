@@ -10,7 +10,9 @@
 # - Keys and the SEC contact (SEC_USER_AGENT) come from repository secrets;
 #   GitHub masks secrets in logs, and the code never prints them.
 # - Scheduled runs only start once this file is on the default branch (main);
-#   the pull_request trigger lets us test it before that.
+#   the pull_request trigger lets us test it before that ("dry run"): it builds
+#   everything, publishes the files to the "previews" branch and comments on
+#   the PR, but never commits to the PR branch or main.
 
 name: Daily NVDA recap
 
@@ -25,7 +27,8 @@ on:
         required: false
 
 permissions:
-  contents: write              # needed to commit the report back to the repo
+  contents: write              # commit the report (main) or the preview (previews branch)
+  pull-requests: write         # post the preview comment on PR dry runs
 
 concurrency:
   group: daily-recap           # never let two runs commit at the same time
@@ -67,12 +70,58 @@ jobs:
           fi
           cat message.txt >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Keep the report as a downloadable file (PR dry runs)
+      # PR dry runs: instead of a download (hard to reach), publish the outputs as
+      # plain files on a separate "previews" branch, and post the read-aloud text
+      # as a PR comment. The PR branch and main stay clean, and nothing loops:
+      # pushes to "previews" don't trigger this workflow.
+      - name: Publish preview files (PR dry runs)
         if: github.event_name == 'pull_request'
-        uses: actions/upload-artifact@v4
-        with:
-          name: recap
-          path: reports/
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          DAY=$(basename "$(ls -t reports/*.md | head -1)" .md)
+          git clone --quiet --depth 1 --branch previews \
+            "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" /tmp/previews \
+            || { git init --quiet /tmp/previews && git -C /tmp/previews checkout --quiet --orphan previews \
+                 && git -C /tmp/previews remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"; }
+          mkdir -p "/tmp/previews/pr-${PR}"
+          cp "reports/${DAY}.md" "reports/${DAY}.txt" "reports/${DAY}.png" "/tmp/previews/pr-${PR}/"
+          cd /tmp/previews
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit --quiet -m "Preview for PR #${PR}: ${DAY}" || echo "Preview unchanged."
+          git push --quiet origin previews
+          echo "DAY=${DAY}" >> "$GITHUB_ENV"
+
+      - name: Comment the preview on the PR (PR dry runs)
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          BASE="https://github.com/${REPO}/blob/previews/pr-${PR}/${DAY}"
+          {
+            echo "### Dry-run preview: ${DAY}"
+            echo
+            echo "![chart](${BASE}.png?raw=true)"
+            echo
+            echo "Files: [report](${BASE}.md) · [read-aloud text](${BASE}.txt) · [chart](${BASE}.png)"
+            echo
+            echo "<details><summary>Read-aloud text</summary>"
+            echo
+            cat "reports/${DAY}.txt"
+            echo
+            echo "</details>"
+            echo
+            echo "_Posted automatically by the Daily NVDA recap dry run; updated on every push._"
+          } > comment.md
+          # Edit our previous preview comment instead of adding a new one each push.
+          gh pr comment "$PR" --repo "$REPO" --edit-last --body-file comment.md \
+            || gh pr comment "$PR" --repo "$REPO" --body-file comment.md
 
       - name: Commit the report
         if: github.event_name != 'pull_request'
