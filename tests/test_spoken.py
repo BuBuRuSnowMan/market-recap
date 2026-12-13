@@ -34,3 +34,16 @@ def test_clean_reads_money_and_signs_naturally():
         "earnings per share 2.68 dollars vs 2.48 dollars expected (plus 8.3 percent surprise)"
     assert clean("Threatens Its $200 Billion Buyback") == "Threatens Its 200 billion dollars Buyback"
     assert clean("S&P 500 -1.2%") == "S and P 500 minus 1.2 percent"
+
+
+def test_missing_benchmark_never_says_nan():
+    """CI once produced 'fell nan percent' when the ETF data glitched."""
+    day = pd.Timestamp("2026-12-11")
+    nan = float("nan")
+    flags = pd.DataFrame({"ret": [0.0156], "bench_ret": [nan], "excess": [nan],
+                          "z": [nan], "notable": [False]}, index=[day])
+    returns = pd.DataFrame({"QQQ": [0.013], "SPY": [0.003], "SMH": [nan]}, index=[day])
+    text = spoken.build(day, flags, returns, [])
+    assert "nan" not in text.lower()
+    assert "was not available" in text
+    assert "comparison with its sector is not available" in text

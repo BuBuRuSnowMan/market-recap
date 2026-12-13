@@ -27,3 +27,15 @@ def test_weight_drifts_backward_from_a_later_anchor():
     w_today = 0.20 * 1.10 / 1.028
     w = benchmark.drift_weights(r_nvda, r_etf, pd.Series([w_today], index=[idx[1]]))
     assert w.iloc[0] == pytest.approx(0.20)  # undoes the forward drift exactly
+
+
+def test_implausible_live_weight_is_ignored(monkeypatch):
+    """Yahoo sometimes returns NaN instead of failing; that must not poison the benchmark."""
+    import pandas as pd
+    from recap import benchmark
+
+    class Fake:
+        class funds_data:
+            top_holdings = pd.DataFrame({"Holding Percent": [float("nan")]}, index=["NVDA"])
+    monkeypatch.setattr(benchmark.yf, "Ticker", lambda _: Fake)
+    assert benchmark.live_weight() is None

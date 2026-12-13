@@ -39,6 +39,8 @@ def _pct(x: float) -> str:
 
 
 def _move(name: str, r: float) -> str:
+    if pd.isna(r):  # never let "nan" reach the speech engine
+        return f"Data for {name[0].lower() + name[1:]} was not available"
     if abs(r) < 0.0005:
         return f"{name} was flat"
     return f"{name} {'rose' if r > 0 else 'fell'} {_pct(r)}"
@@ -95,11 +97,15 @@ def build(day: pd.Timestamp, flags: pd.DataFrame, returns: pd.DataFrame,
 
     lines = [f"{name} daily recap for {day:%A, %B} {day.day}, {day.year}.", ""]
     lines.append(f"{_move(name, row['ret'])}. {_move(sector[0].upper() + sector[1:], row['bench_ret'])}.")
-    if abs(gap) >= 0.05:
+    if pd.isna(gap):
+        lines.append("So the comparison with its sector is not available today.")
+    elif abs(gap) >= 0.05:
         verb = "beat" if gap > 0 else "lagged"
         lines.append(f"So {name} {verb} its sector by {abs(gap):.1f} percentage points.")
     if row["notable"]:
         lines.append("That is a notable move, outside its normal range.")
+    elif pd.isna(gap):
+        pass  # no excess return, so no verdict on normal vs notable
     else:
         lines.append("That is within its normal range.")
 
