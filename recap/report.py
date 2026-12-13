@@ -20,6 +20,10 @@ def _fmt_item(i: NewsItem) -> str:
     return line
 
 
+def _pct(x: float) -> str:
+    return "n/a" if pd.isna(x) else f"{x:+.2%}"
+
+
 def build(day: pd.Timestamp, flags: pd.DataFrame, returns: pd.DataFrame,
           news: list[NewsItem], results: list[SourceResult], chart_file: str,
           next_earnings: datetime | None) -> tuple[str, str]:
@@ -29,12 +33,12 @@ def build(day: pd.Timestamp, flags: pd.DataFrame, returns: pd.DataFrame,
     verdict = "NOTABLE MOVE" if row["notable"] else "Normal day"
     z = f"{row['z']:+.1f}" if pd.notna(row["z"]) else "n/a"
 
-    bench_lines = "\n".join(f"| {col} | {returns.loc[day, col]:+.2%} |" for col in [*config.BENCHMARKS, config.SECTOR_BENCHMARK])
+    bench_lines = "\n".join(f"| {col} | {_pct(returns.loc[day, col])} |" for col in [*config.BENCHMARKS, config.SECTOR_BENCHMARK])
     lines = [
         f"# {config.COMPANY_NAME} ({t}) daily recap: {day:%A %d %B %Y}",
         "",
-        f"**{verdict}.** {t} {row['ret']:+.2%} vs {b} {row['bench_ret']:+.2%} "
-        f"(excess {row['excess']:+.2%}, z-score {z}).",
+        f"**{verdict}.** {t} {_pct(row['ret'])} vs {b} {_pct(row['bench_ret'])} "
+        f"(excess {_pct(row['excess'])}, z-score {z}).",
         "",
         "| Ticker | Return |", "|---|---|", f"| **{t}** | **{row['ret']:+.2%}** |", bench_lines,
         "",
@@ -59,6 +63,6 @@ def build(day: pd.Timestamp, flags: pd.DataFrame, returns: pd.DataFrame,
     lines += ["", "_Rules-based draft: headlines are candidates, not proven causes._", ""]
 
     top = news[0].title if news else "no matching news"
-    message = (f"{t} {row['ret']:+.2%} on {day:%d %b} vs {b} {row['bench_ret']:+.2%} "
+    message = (f"{t} {_pct(row['ret'])} on {day:%d %b} vs {b} {_pct(row['bench_ret'])} "
                f"({verdict.lower()}). Top item: {top}.")
     return "\n".join(lines), message

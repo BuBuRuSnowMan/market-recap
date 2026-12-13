@@ -70,9 +70,12 @@ def live_weight() -> float | None:
     """Today's NVDA weight in SMH from Yahoo's holdings list (None if unavailable)."""
     try:
         holdings = yf.Ticker(config.SECTOR_ETF).funds_data.top_holdings
-        return float(holdings.loc[config.TICKER, "Holding Percent"])
+        w = float(holdings.loc[config.TICKER, "Holding Percent"])
     except Exception:
         return None
+    # Yahoo sometimes answers with an empty or NaN value instead of failing;
+    # treat anything that isn't a plausible weight as "unavailable".
+    return w if W_MIN <= w <= W_MAX * 2 else None
 
 
 def recorded_weights() -> pd.Series:
@@ -100,7 +103,7 @@ def add_ex_benchmark(closes: pd.DataFrame, returns: pd.DataFrame,
                      record: bool = False) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Add a SECTOR_BENCHMARK column (returns, and a synthetic price for the chart)."""
     t, etf, name = config.TICKER, config.SECTOR_ETF, config.SECTOR_BENCHMARK
-    anchors = recorded_weights()
+    anchors = recorded_weights().dropna()
     live = live_weight()
     if live is not None:
         last_day = returns.index[-1]
