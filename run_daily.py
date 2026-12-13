@@ -11,7 +11,7 @@ from datetime import date, datetime, timedelta, timezone
 
 import pandas as pd
 
-from recap import attribution, benchmark, chart, config, prices, report, spoken
+from recap import attribution, benchmark, chart, config, prices, report, session, spoken
 from recap.sources import ALL_SOURCES, analyst
 
 
@@ -26,13 +26,8 @@ def main() -> None:
     # 1. Prices. Fetch extra history so the 60-day volatility is warm on day one of the chart.
     end = (pd.Timestamp(args.date) if args.date else pd.Timestamp(date.today())) + timedelta(days=1)
     start = end - timedelta(days=config.CHART_LOOKBACK_DAYS + 120)
-    closes = prices.load_closes(start.date().isoformat(), end.date().isoformat())
+    closes, opens = prices.load_prices(start.date().isoformat(), end.date().isoformat())
     returns = prices.daily_returns(closes)
-    # Replace "NVDA vs SMH" with "NVDA vs SMH ex-NVDA". On the scheduled run
-    # (no --date) also record today's weight to build a real weight history.
-    closes, returns = benchmark.add_ex_benchmark(closes, returns, record=not args.date)
-    flags = attribution.flag_notable(returns)
-
     # During market hours Yahoo returns today's bar with a LIVE price, not a close.
     # Reporting it would compare a half-finished day with finished ones, so we
     # only accept a day once it has closed plus a 15-minute buffer for final prints.
@@ -42,8 +37,15 @@ def main() -> None:
         if args.date:
             raise SystemExit(f"{args.date} hasn't closed yet; run after the close + 15 minutes")
         print(f"Note: {last:%d %b} is still trading; reporting the previous session instead.")
-        closes = closes.iloc[:-1]
-        returns, flags = returns.iloc[:-1], flags.iloc[:-1]
+        closes, returns, opens = closes.iloc[:-1], returns.iloc[:-1], opens.iloc[:-1]
+
+    # Replace "NVDA vs SMH" with "NVDA vs SMH ex-NVDA". On the scheduled run
+    # (no --date) also record today's weight to build a real weight history.
+    # This comes AFTER the still-trading check, so an early run never records a
+    # weight against a day that hasn't closed.
+    closes, returns, weights = benchmark.add_ex_benchmark(closes, returns, record=not args.date,
+                                                          with_weights=True)
+    flags = attribution.flag_notable(returns)
 
     day = closes.index[-1]
     if args.date and day.date() != pd.Timestamp(args.date).date():
@@ -66,13 +68,15 @@ def main() -> None:
     # 3. Outputs.
     os.makedirs(config.REPORTS_DIR, exist_ok=True)
     stem = day.strftime("%Y-%m-%d")
-    chart.plot(closes, flags, os.path.join(config.REPORTS_DIR, f"{stem}.png"))
+    # Overnight vs intraday split of the latest session (NVDA, ex-NVDA benchmark, excess).
+    split = session.split_returns(closes, opens, day, prev, weights.loc[prev])
+    chart.plot(closes, flags, os.path.join(config.REPORTS_DIR, f"{stem}.png"), split=split)
     md, message = report.build(day, flags, returns, news, results, f"{stem}.png",
-                               analyst.next_earnings_date())
+                               analyst.next_earnings_date(), split=split)
     with open(os.path.join(config.REPORTS_DIR, f"{stem}.md"), "w") as fh:
         fh.write(md)
     with open(os.path.join(config.REPORTS_DIR, f"{stem}.txt"), "w") as fh:
-        fh.write(spoken.build(day, flags, returns, news))  # read-aloud version
+        fh.write(spoken.build(day, flags, returns, news, split=split))  # read-aloud version
     print(message)
     # Source health on the following lines: shows up in the GitHub Actions summary,
     # so a dead feed is visible without opening the report.

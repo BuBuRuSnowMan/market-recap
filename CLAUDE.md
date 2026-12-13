@@ -29,8 +29,13 @@ Daily recap of US AI equities, starting with NVDA. Python.
 ## Outputs
 - Each day: `reports/YYYY-MM-DD.md` (to read), `.txt` (read aloud: no symbols,
   tickers as names, numbers as words) and `.png` (chart).
-- GitHub Actions builds and commits the report on weekdays at 21:30 UTC; a
-  Claude scheduled task posts the `.txt` in the project chat at 22:17 UTC.
+- Timing follows US market time: GitHub Actions builds and commits the report
+  17 minutes after the NYSE close (half-days included); a Claude scheduled task
+  posts the scored news items 32 minutes after the close, each with its
+  first-release time (New York) and whether it came before the open or during
+  the session.
 - Charts: review every chart with the dataviz skill (aesthetics and data-ink)
   before showing BuBa, then let BuBa take the final look. Labels must never
   overlap (`tests/test_chart.py` guards this).
+- Next to the chart: a table splitting the latest session into overnight
+  (previous close to open) and intraday (open to close) returns.

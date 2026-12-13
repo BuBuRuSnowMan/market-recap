@@ -60,8 +60,8 @@ def _place_numbers(fig, ax, points: list[tuple[pd.Timestamp, float]], taken: lis
     return texts
 
 
-def build(closes: pd.DataFrame, flags: pd.DataFrame):
-    """Draw the chart; return (figure, all text labels, table) so tests can check overlaps."""
+def build(closes: pd.DataFrame, flags: pd.DataFrame, split: pd.DataFrame | None = None):
+    """Draw the chart; return (figure, all text labels, tables) so tests can check overlaps."""
     start = closes.index[-1] - pd.Timedelta(days=config.CHART_LOOKBACK_DAYS)
     c = closes[closes.index >= start]
     f = flags.loc[c.index]
@@ -141,19 +141,49 @@ def build(closes: pd.DataFrame, flags: pd.DataFrame):
                       colWidths=[0.08, 0.27, 0.2, 0.25, 0.2], bbox=[0, 1 - 0.07 * (len(rows) + 1), 1, 0.07 * (len(rows) + 1)])
     table.auto_set_font_size(False)
     table.set_fontsize(8)
+    _style(table, header_lines=2)
+    tables = [table]
+
+    if split is not None:
+        # Second table, bottom right: the latest session split into overnight
+        # (previous close to open) and intraday (open to close). Same column
+        # widths and styling as the table above, so the two read as one panel.
+        names = {t: t, b: b.replace(" ", "\n"), "Excess": "Excess"}
+        srows = [[names[r]] + [("n/a" if pd.isna(v) else f"{v:+.1%}") for v in split.loc[r]]
+                 for r in split.index]
+        h = 0.07 * (len(srows) + 1.6)
+        top_of_split = 0.36  # fixed slot, clear of the 6-row table above
+        stable = axt.table(cellText=srows, colLabels=["", "Overnight", "Intraday", "Close to\nclose"],
+                           cellLoc="right", colLoc="right", colWidths=[0.26, 0.26, 0.24, 0.24],
+                           bbox=[0, top_of_split - h, 1, h])
+        stable.auto_set_font_size(False)
+        stable.set_fontsize(8)
+        _style(stable, header_lines=2)
+        for (r, col), cell in stable.get_celld().items():
+            if r > 0 and col == 0:
+                cell.set_text_props(ha="left", color=TEXT, fontweight="bold")
+                cell._loc = "left"
+        title = axt.text(0, top_of_split + 0.03, f"{last_day:%a %d %b}: where the move happened",
+                         transform=axt.transAxes, fontsize=9, fontweight="bold", color=TEXT)
+        tables.append(stable)
+        end_labels.append(title)
+    return fig, numbers + end_labels, tables
+
+
+def _style(table, header_lines: int = 1) -> None:
     for (r, col), cell in table.get_celld().items():
         cell.set_edgecolor(GRID)
         cell.set_linewidth(0.6)
         if r == 0:
             cell.set_text_props(color=MUTED, fontweight="bold")
-            cell.set_height(cell.get_height() * 1.6)  # two-line header
+            if header_lines == 2:
+                cell.set_height(cell.get_height() * 1.6)
         elif col == 0:
             cell.set_text_props(color=TEXT, fontweight="bold")
-    return fig, numbers + end_labels, table
 
 
-def plot(closes: pd.DataFrame, flags: pd.DataFrame, path: str) -> str:
-    fig, _, _ = build(closes, flags)
+def plot(closes: pd.DataFrame, flags: pd.DataFrame, path: str, split: pd.DataFrame | None = None) -> str:
+    fig, _, _ = build(closes, flags, split)
     fig.savefig(path, dpi=150, bbox_inches="tight", facecolor="white")
     plt.close(fig)  # free memory; matters when this runs every day in a loop
     return path
