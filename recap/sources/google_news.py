@@ -23,7 +23,8 @@ SEARCH_URL = "https://news.google.com/rss/search"
 PEER_HEADLINES_EACH = 3  # keep peer news short so NVDA's own news stays on top
 
 
-def _search(query: str, start: datetime, end: datetime) -> list[NewsItem]:
+def search(query: str, start: datetime, end: datetime) -> list[NewsItem]:
+    """Headlines matching `query` published in [start, end). Public: eventstudy/news.py uses it too."""
     # Google's after:/before: filters work in whole days, so we ask for a
     # slightly wider range, then cut to the exact window by timestamp.
     after = (start - timedelta(days=1)).date().isoformat()
@@ -54,7 +55,7 @@ def _search(query: str, start: datetime, end: datetime) -> list[NewsItem]:
 def fetch(start: datetime, end: datetime) -> SourceResult:
     result = SourceResult(NAME)
     try:
-        result.items += _search(f'"{config.COMPANY_NAME}" OR {config.TICKER}', start, end)
+        result.items += search(f'"{config.COMPANY_NAME}" OR {config.TICKER}', start, end)
     except Exception as exc:
         result.error = str(exc)
         return result
@@ -63,7 +64,7 @@ def fetch(start: datetime, end: datetime) -> SourceResult:
     for peer_ticker, peer_name in config.PEERS.items():
         time.sleep(1)  # be polite: Google answers rapid repeat queries with HTTP 429
         try:
-            peer_items = _search(f'"{peer_name}" stock', start, end)[:PEER_HEADLINES_EACH]
+            peer_items = search(f'"{peer_name}" stock', start, end)[:PEER_HEADLINES_EACH]
         except Exception as exc:
             errors.append(f"{peer_ticker}: {exc}")
             continue
