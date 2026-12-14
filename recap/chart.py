@@ -109,7 +109,7 @@ def build(closes: pd.DataFrame, flags: pd.DataFrame, split: pd.DataFrame | None 
     ax.set_title(f"{t} vs {config.SECTOR_BENCHMARK_LONG}, {c.index[0]:%d %b %Y} to {last_day:%d %b %Y}",
                  loc="left", color=TEXT, fontsize=12, fontweight="bold", pad=20)
     ax.text(0, 1.015, f"Dots mark notable {t} days: {t} beat or lagged {b} by more than "
-            f"{config.Z_THRESHOLD:g} std devs, or {t} moved more than {config.ABS_MOVE_THRESHOLD:.0%}. "
+            f"{config.Z_THRESHOLD:g} std devs (60-day or EWMA), or {t} moved more than {config.ABS_MOVE_THRESHOLD:.0%}. "
             f"Numbered: the {LABEL_TOP_N} largest, detailed in the table.",
             transform=ax.transAxes, fontsize=8, color=MUTED)
 
