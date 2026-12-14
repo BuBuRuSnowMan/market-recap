@@ -33,9 +33,13 @@ PEERS = {
 # A day is "notable" if EITHER condition holds:
 #   1. |NVDA return - SMH ex-NVDA return| is more than Z_THRESHOLD standard deviations
 #      of that excess return over the previous VOL_WINDOW trading days, or
-#   2. |NVDA return| is larger than ABS_MOVE_THRESHOLD outright.
+#   2. the same excess is more than Z_THRESHOLD x its EWMA volatility (RiskMetrics,
+#      decay factor EWMA_LAMBDA = 0.94, half-life ~11 trading days): "unusual for
+#      NOW", reacting faster to a calm or turbulent regime (BuBa, 14 Dec), or
+#   3. |NVDA return| is larger than ABS_MOVE_THRESHOLD outright.
 VOL_WINDOW = 60
 Z_THRESHOLD = 2.0
+EWMA_LAMBDA = 0.94
 # 5%, not 3%: NVDA's daily volatility is ~3.4%, so a 3% move is an ordinary day
 # and flagged 25% of sessions. At 5% about 1 day in 9 is flagged.
 ABS_MOVE_THRESHOLD = 0.05

@@ -208,3 +208,33 @@ def test_news_in_the_final_minutes_is_flagged_as_limited_time_to_price_in():
     assert attribution.late_in_session(late, day)
     assert not attribution.late_in_session(earlier, day)
     assert not attribution.late_in_session(at_close, day)  # at the close = next session's news
+
+
+def test_ewma_flags_a_move_that_is_unusual_for_a_recently_calm_market():
+    # 60 turbulent days, then 30 very calm ones, then a 2% excess move.
+    rng = np.random.default_rng(1)
+    smh = np.zeros(91)
+    nvda = np.concatenate([rng.normal(0, 0.03, 60), rng.normal(0, 0.002, 30), [0.02]])
+    idx = pd.bdate_range("2026-01-01", periods=91)
+    rets = pd.DataFrame({"NVDA": nvda, config.SECTOR_BENCHMARK: smh}, index=idx)
+    last = attribution.flag_notable(rets, window=60).iloc[-1]
+    assert abs(last["z"]) < 2          # vs the 60-day norm it looks ordinary...
+    assert abs(last["z_ewma"]) >= 2    # ...but it is unusual for the calm recent regime
+    assert last["notable"] and last["notable_by"] == "EWMA"
+
+
+def test_ewma_uses_only_past_days():
+    r = _returns(nvda_last=0.30, smh_last=0.0)
+    f = attribution.flag_notable(r)
+    r2 = _returns(nvda_last=0.01, smh_last=0.0)
+    f2 = attribution.flag_notable(r2)
+    # the last day's own move must not change its own yardstick
+    assert np.isclose(f["excess"].iloc[-1] / f["z_ewma"].iloc[-1],
+                      f2["excess"].iloc[-1] / f2["z_ewma"].iloc[-1])
+
+
+def test_report_names_the_rule_that_fired():
+    from recap import report
+    assert report._rules("EWMA") == "unusual vs EWMA only"
+    assert report._rules("60-day, EWMA") == "unusual vs 60-day and EWMA"
+    assert report._rules("5% move") == "move above 5%"

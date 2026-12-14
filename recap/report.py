@@ -33,6 +33,18 @@ def _pct(x: float) -> str:
     return "n/a" if pd.isna(x) else f"{x:+.2%}"
 
 
+def _rules(by: str) -> str:
+    """Say which rule fired: 'unusual vs EWMA only', 'unusual vs 60-day and EWMA', ..."""
+    parts = by.split(", ")
+    vol = [p for p in parts if p in ("60-day", "EWMA")]
+    out = []
+    if vol:
+        out.append("unusual vs " + " and ".join(vol) + (" only" if len(vol) == 1 else ""))
+    if "5% move" in parts:
+        out.append("move above 5%")
+    return "; ".join(out)
+
+
 def _context_lines(extra: pd.DataFrame | None, day: pd.Timestamp) -> list[str]:
     """One line of extra yardsticks: vs the S&P 500, beta-adjusted, volume."""
     if extra is None or day not in extra.index:
@@ -64,15 +76,16 @@ def build(day: pd.Timestamp, flags: pd.DataFrame, returns: pd.DataFrame,
     """Return (markdown report, one-paragraph summary message)."""
     row = flags.loc[day]
     t, b = config.TICKER, config.SECTOR_BENCHMARK
-    verdict = "NOTABLE MOVE" if row["notable"] else "Normal day"
+    verdict = f"NOTABLE MOVE ({_rules(row['notable_by'])})" if row["notable"] else "Normal day"
     z = f"{row['z']:+.1f}" if pd.notna(row["z"]) else "n/a"
+    ze = f"{row['z_ewma']:+.1f}" if pd.notna(row.get("z_ewma")) else "n/a"
 
     bench_lines = "\n".join(f"| {col} | {_pct(returns.loc[day, col])} |" for col in [*config.BENCHMARKS, config.SECTOR_BENCHMARK])
     lines = [
         f"# {config.COMPANY_NAME} ({t}) daily recap: {day:%A %d %B %Y}",
         "",
         f"**{verdict}.** {t} {_pct(row['ret'])} vs {b} {_pct(row['bench_ret'])} "
-        f"(excess {_pct(row['excess'])}, z-score {z}).",
+        f"(excess {_pct(row['excess'])}, z-score {z} vs 60-day, {ze} vs EWMA).",
         "",
         *_context_lines(extra, day),
         "| Ticker | Return |", "|---|---|", f"| **{t}** | **{row['ret']:+.2%}** |", bench_lines,

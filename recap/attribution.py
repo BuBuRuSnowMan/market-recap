@@ -21,8 +21,16 @@ def flag_notable(returns: pd.DataFrame,
                  benchmark: str = config.SECTOR_BENCHMARK,
                  window: int = config.VOL_WINDOW,
                  z_threshold: float = config.Z_THRESHOLD,
-                 abs_threshold: float = config.ABS_MOVE_THRESHOLD) -> pd.DataFrame:
-    """Add excess return, z-score and a `notable` flag to each trading day."""
+                 abs_threshold: float = config.ABS_MOVE_THRESHOLD,
+                 ewma_lambda: float = config.EWMA_LAMBDA) -> pd.DataFrame:
+    """Add excess return, z-scores, a `notable` flag and which rule(s) fired (`notable_by`).
+
+    Two volatility yardsticks for the excess return, both from PAST days only:
+    - 60-day standard deviation: "unusual vs the norm".
+    - EWMA (RiskMetrics, lambda 0.94, half-life ~11 days): "unusual for now".
+      Each day's variance = lambda x yesterday's + (1 - lambda) x yesterday's
+      squared excess, so recent days weigh most.
+    """
     out = pd.DataFrame(index=returns.index)
     out["ret"] = returns[ticker]
     out["bench_ret"] = returns[benchmark]
@@ -31,7 +39,15 @@ def flag_notable(returns: pd.DataFrame,
     # today would let a huge move inflate its own yardstick and hide itself.
     vol = out["excess"].rolling(window, min_periods=window // 2).std().shift(1)
     out["z"] = out["excess"] / vol
-    out["notable"] = (out["z"].abs() >= z_threshold) | (out["ret"].abs() >= abs_threshold)
+    # adjust=False gives the recursive RiskMetrics form; shift(1) keeps today out.
+    ewma_var = (out["excess"] ** 2).ewm(alpha=1 - ewma_lambda, adjust=False).mean().shift(1)
+    out["z_ewma"] = out["excess"] / ewma_var.pow(0.5)
+    by_60 = out["z"].abs() >= z_threshold
+    by_ewma = out["z_ewma"].abs() >= z_threshold
+    by_abs = out["ret"].abs() >= abs_threshold
+    out["notable"] = by_60 | by_ewma | by_abs
+    out["notable_by"] = [", ".join(r for r, hit in (("60-day", a), ("EWMA", b), ("5% move", c)) if hit)
+                         for a, b, c in zip(by_60, by_ewma, by_abs)]
     return out
 
 
