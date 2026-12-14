@@ -6,13 +6,22 @@ these; if the two differ, update both in the same change.
 ## Selecting stories
 - Start from the WHOLE headline list in the raw report (top list and folded
   section). Merge reports of the same event; keep every outlet and the
-  earliest release time.
-- Score each story 1-5 on relevance, importance and surprise. Include every
-  story with relevance >= 4 and total >= 11 of 15 (ceiling 10). A
-  single-outlet story from a credible outlet or primary source with relevance
-  5 is always included ("1 outlet only").
-- Drop a story whose own publication date falls outside
-  [previous close, this close).
+  earliest PRECISE release time (a date-only stamp never counts; if no
+  precise time exists, the story goes under "Time not known").
+- Old stories: drop a story whose own publication date falls outside
+  [previous close, this close), unless there is a genuinely new development
+  in the window; then keep it and say what is new.
+- Score each story 1-5 using these anchors:
+  - Relevance (filter only, not shown): must be >= 4 (about Nvidia itself).
+  - Importance: 1 = no plausible price effect; 3 = could move the stock about
+    1-2% (e.g. broker target changes, a mid-sized deal); 5 = core to the
+    investment thesis (earnings and guidance, CEO change, export ban).
+  - Surprise: 1 = fully expected or already known; 3 = partly anticipated;
+    5 = unforeseen.
+- Include a story if relevance >= 4 AND importance + surprise >= 7 of 10
+  (ceiling about 10; note the rest as "and N more"). Always include primary
+  sources (filings, company releases) and credible relevance-5 scoops ("1
+  outlet only"), even below 7.
 - Ignore evergreen opinion pieces, TV segment listings and marketing blogs.
 
 ## Reading the source
@@ -25,6 +34,16 @@ these; if the two differ, update both in the same change.
   none exists: "headline only, the site blocks automated reading".
 - Paywalled with no free same-event coverage: "headline only, behind a
   paywall".
+- Numbers come from primary documents (press release, CFO commentary, 10-Q,
+  transcript) where they exist, not from media retellings.
+- Also count as sources: broker rating and price-target changes, Form 4
+  (insider trades), 13D/13G (large holders), S-3/424B (share offerings).
+
+## Consensus and yardsticks
+- Record each consensus figure's source, date, number of analysts if known,
+  and basis (GAAP or non-GAAP, which period). Compare like with like.
+- If no public consensus exists, say so and compare against company guidance
+  and the same quarter a year ago instead.
 
 ## Writing each story
 - Title led by its first-release time (New York) and outlet, grouped under
@@ -44,8 +63,15 @@ these; if the two differ, update both in the same change.
   and never mix them in one comparison.
 
 ## Opening paragraph
-- NVDA close-to-close vs SMH ex-NVIDIA and the gap in points, then the
-  overnight and intraday moves for BOTH.
+- First line: "Likely drivers:" one sentence naming the main cause(s).
+- Then NVDA close-to-close vs SMH ex-NVIDIA and vs the S&P 500 (SPY), the
+  gap in points, the beta-adjusted excess, relative volume, and the overnight
+  and intraday moves for BOTH NVDA and SMH ex-NVIDIA.
+- If the run happens before the official close, label it "partial day" and
+  never treat the last price as the close. The open is the official opening
+  auction price.
+- News in the final minutes before the close (or released at the close)
+  gets "limited time to price in".
 
 ## Number checks before posting
 - "Cut / lowered / fell" need new < old; "raised / rose" need new > old;
@@ -55,9 +81,13 @@ these; if the two differ, update both in the same change.
   and match the report's signs.
 - A read must not contradict the numbers it cites. Unresolvable: leave the
   figure out.
+- Units and periods: say quarter vs year, GAAP vs non-GAAP, billions vs
+  millions; "%" for changes in a quantity, "percentage points" for the gap
+  between two percentages.
+- No prices from after the window (no look-ahead).
 
 ## Output
-- One Markdown file plus the chart; no .txt. Each story ends with source
+- One Markdown file plus the chart; no .txt. Aim for about one page. Each story ends with source
   numbers [n]; a numbered Sources list closes the file (original article URL
   preferred; the free wire copy actually read; for filings, the exhibit).
 - The chat message carries the same text without the Sources list.
