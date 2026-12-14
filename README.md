@@ -16,7 +16,7 @@ python run_daily.py --date 2026-11-23  # any past trading day
 pytest -q                              # tests for the core rules
 ```
 
-Output: `reports/YYYY-MM-DD.md` (the recap), `reports/YYYY-MM-DD.txt` (plain sentences for text-to-speech) and `reports/YYYY-MM-DD.png` (the chart).
+Output: `reports/YYYY-MM-DD.md` (the recap) and `reports/YYYY-MM-DD.png` (the chart).
 
 ## How it works
 

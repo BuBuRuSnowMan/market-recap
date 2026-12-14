@@ -139,7 +139,7 @@ MIN_SHARED_WORDS = 3   # two headlines must share at least this many distinctive
 MIN_JACCARD = 0.4      # ...and this share of their combined distinctive words
 STORY_CATEGORIES = ("news", "peer")  # only media coverage is clustered; filings stay separate
 MAX_BREADTH = 3        # 3+ write-ups all count the same, so a wire story copied 20 times can't dominate
-TOP_STORIES = 5        # what the spoken recap reads out
+TOP_STORIES = 5        # stories in the report's top list
 
 
 def _key_words(title: str) -> frozenset[str]:
@@ -231,10 +231,10 @@ def is_hidden_gem(i: NewsItem) -> bool:
 
 def _reserve_gem_slot(ranked: list[NewsItem]) -> list[NewsItem]:
     """Breadth favours widely-copied stories, so keep one top-5 slot for a possible scoop."""
-    spoken = [n for n, i in enumerate(ranked) if i.category not in ("insider", "peer")]
-    if len(spoken) <= TOP_STORIES:
+    top_n = [n for n, i in enumerate(ranked) if i.category not in ("insider", "peer")]
+    if len(top_n) <= TOP_STORIES:
         return ranked
-    top, rest = spoken[:TOP_STORIES], spoken[TOP_STORIES:]
+    top, rest = top_n[:TOP_STORIES], top_n[TOP_STORIES:]
     if any(is_hidden_gem(ranked[n]) for n in top):
         return ranked
     gem = next((n for n in rest if is_hidden_gem(ranked[n])), None)

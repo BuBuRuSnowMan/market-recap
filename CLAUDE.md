@@ -27,8 +27,9 @@ Daily recap of US AI equities, starting with NVDA. Python.
   or an absolute NVDA move above 5%.
 
 ## Outputs
-- Each day: `reports/YYYY-MM-DD.md` (to read), `.txt` (read aloud: no symbols,
-  tickers as names, numbers as words) and `.png` (chart).
+- Each day: `reports/YYYY-MM-DD.md` (report) and `.png` (chart). No .txt
+  (BuBa, 14 Dec). The 4:32pm task posts its analysed news as Markdown
+  (what happened, read, why, importance and surprise, sources) plus the chart.
 - Timing follows US market time: GitHub Actions builds and commits the report
   17 minutes after the NYSE close (half-days included); a Claude scheduled task
   posts the scored news items 32 minutes after the close, each with its
