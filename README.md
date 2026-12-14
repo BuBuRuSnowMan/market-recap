@@ -42,7 +42,7 @@ flowchart LR
 |---|---|---|
 | `reports/YYYY-MM-DD.png` | Stage 1 | Chart and both tables |
 | `reports/YYYY-MM-DD.md` | Stage 1 | Prices, split, every headline with time; **no scores or analysis** |
-| `reports/YYYY-MM-DD-news.md` (also posted in the project chat) | Stage 2 | Selected stories with read, why, importance, surprise, sources |
+| `reports/YYYY-MM-DD-news.md` (also posted in the project chat) | Stage 2 | Short sector and market drivers (why the market and chip stocks moved), then selected Nvidia stories with read, why, importance, surprise, sources |
 
 **Where to debug what**
 - Wrong price, return or split, a missing or mistimed headline, a broken chart: **Stage 1**. Fix the code in a PR with a test.
