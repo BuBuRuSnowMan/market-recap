@@ -45,6 +45,19 @@ these; if the two differ, update both in the same change.
 - If no public consensus exists, say so and compare against company guidance
   and the same quarter a year ago instead.
 
+## Sector and market drivers (BuBa 14 Dec)
+- A short "## Sector and market drivers" section right after the opening
+  paragraph, before the Nvidia stories. Summarised: 3-4 bullets, no
+  What happened / Read / Why blocks and no scores.
+- Market: S&P 500 and Nasdaq moves, the SPY overnight vs session split, the
+  main stated cause from a free market wrap (AP or Reuters copies), the
+  10-year yield, and any Fed or macro data that day.
+- Chips: SOX (or SMH) move and its overnight vs session split; the biggest
+  and smallest movers among the main SMH holdings (Yahoo daily prices); the
+  stated causes from same-day sector news.
+- End with a one-line read: broad risk-off or sector-specific. If no clear
+  cause is found, say so. Events after the close (e.g. after-hours earnings)
+  are outside the window and cannot explain the day.
 ## Writing each story
 - Title led by its first-release time (New York) and outlet, grouped under
   "Overnight news, after the previous close and before the open", "During
