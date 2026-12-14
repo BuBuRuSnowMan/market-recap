@@ -54,3 +54,28 @@ def test_market_beta_is_measured_against_spy():
     m = metrics.move_metrics(rets, vol)
     assert abs(m["beta_market"].iloc[-1] - 3.0) < 0.1
     assert abs(m["beta_excess_market"].iloc[-1]) < 0.005
+
+
+def test_winsorise_caps_outliers_at_three_robust_std_devs():
+    x = np.array([0.01, -0.01, 0.0, 0.005, -0.005, 0.30])
+    capped = metrics.winsorise(x)
+    med = np.median(x)
+    sd = 1.4826 * np.median(np.abs(x - med))
+    assert np.isclose(capped.max(), med + 3 * sd)     # the +30% day is capped
+    assert np.array_equal(capped[:5], x[:5])          # ordinary days untouched
+
+
+def test_one_extreme_day_does_not_blow_up_the_beta():
+    # BuBa 14 Dec: the +31.5% day on 23 Nov pushed market beta to ~3.
+    rets, vol = _frame(beta=1.5)
+    rets.iloc[40] = [0.315, 0.04, 0.02]               # one jump inside the window
+    m = metrics.move_metrics(rets, vol)
+    assert abs(m["beta"].iloc[-1] - 1.5) < 0.2
+    assert abs(m["beta_market"].iloc[-1] - 3.0) < 0.4
+
+
+def test_beta_needs_half_a_window_of_past_days():
+    rets, vol = _frame(n=40)
+    m = metrics.move_metrics(rets, vol)
+    assert m["beta"].iloc[:30].isna().all()           # fewer than 30 past days
+    assert m["beta"].iloc[30:].notna().all()

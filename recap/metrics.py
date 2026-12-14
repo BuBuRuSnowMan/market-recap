@@ -11,7 +11,16 @@ WHY these four:
 
 Every rolling statistic uses PAST days only (shift(1)): today's own move must
 not inflate its own yardstick (no look-ahead).
+
+Betas are WINSORISED (BuBa, 14 Dec): one extreme day (e.g. +31.5% on 23 Nov)
+dominates a 60-day covariance and pushed the market beta to ~3. Inside each
+60-day window, each return series is capped at its median +/- 3 robust
+standard deviations (1.4826 x median absolute deviation) before the beta is
+estimated. Why median/MAD and not mean/std: the outlier itself inflates the
+std, so a mean +/- 3 std cap would barely touch it. The cap is recomputed
+for every window from that window's own (past) days only.
 """
+import numpy as np
 import pandas as pd
 
 from recap import config
@@ -19,13 +28,37 @@ from recap import config
 BETA_WINDOW = 60       # trading days for the beta estimate
 VOLUME_WINDOW = 20     # trading days for the volume baseline
 VOLUME_Z = 2.0         # "unusual" volume: more than this many std devs above the mean
+WINSOR_K = 3.0         # beta inputs capped at median +/- WINSOR_K robust std devs
+MAD_TO_SD = 1.4826     # MAD x 1.4826 = std dev for normally distributed data
+
+
+def winsorise(x: np.ndarray, k: float | None = None) -> np.ndarray:
+    """Cap values at median +/- k robust std devs (MAD-based). NaNs stay NaN."""
+    k = WINSOR_K if k is None else k
+    med = np.nanmedian(x)
+    sd = MAD_TO_SD * np.nanmedian(np.abs(x - med))
+    if not np.isfinite(sd) or sd == 0:
+        return x
+    return np.clip(x, med - k * sd, med + k * sd)
 
 
 def _beta(stock: pd.Series, bench: pd.Series) -> pd.Series:
-    """cov(stock, bench) / var(bench) over the previous 60 days (today excluded)."""
-    cov = stock.rolling(BETA_WINDOW, min_periods=BETA_WINDOW // 2).cov(bench)
-    var = bench.rolling(BETA_WINDOW, min_periods=BETA_WINDOW // 2).var()
-    return (cov / var).shift(1)
+    """Winsorised cov(stock, bench) / var(bench) over the previous 60 days
+    (today excluded: the value on day t uses days t-60 .. t-1)."""
+    both = pd.concat([stock, bench], axis=1)
+    vals = both.to_numpy(dtype=float)
+    out = np.full(len(both), np.nan)
+    min_obs = BETA_WINDOW // 2
+    for t in range(1, len(both)):
+        w = vals[max(0, t - BETA_WINDOW):t]          # past days only
+        w = w[~np.isnan(w).any(axis=1)]
+        if len(w) < min_obs:
+            continue
+        a, b = winsorise(w[:, 0]), winsorise(w[:, 1])
+        var = np.var(b, ddof=1)
+        if var > 0:
+            out[t] = np.cov(a, b, ddof=1)[0, 1] / var
+    return pd.Series(out, index=both.index)
 
 
 def move_metrics(returns: pd.DataFrame, volume: pd.Series,

@@ -35,7 +35,8 @@ Two-stage pipeline (see README "Pipeline map"): Stage 1 = GitHub script
   its 60-day volatility ("unusual vs the norm") OR its EWMA volatility
   (lambda 0.94, half-life ~11 days, "unusual for now"), past days only; or an
   absolute NVDA move above 5%. The report says which rule fired.
-- Also reported: vs SPY, sector and market beta (60-day) with beta-adjusted
+- Also reported: vs SPY, sector and market beta (60-day, inputs winsorised
+  at median +/- 3 MAD-based std devs per window) with beta-adjusted
   excess, relative volume (20-day) and unusual volume (> 2 std devs).
 - Overnight = open / previous close - 1; intraday = close / open - 1; the two
   legs compound exactly to close-to-close (ex-NVIDIA intraday uses the
