@@ -18,6 +18,37 @@ pytest -q                              # tests for the core rules
 
 Output: `reports/YYYY-MM-DD.md` (the recap) and `reports/YYYY-MM-DD.png` (the chart).
 
+## Pipeline map
+
+The daily recap is a **two-stage pipeline**: a deterministic **data layer**
+(code, testable) and a judgement **analysis layer** (Claude, instructions).
+
+```mermaid
+flowchart LR
+  subgraph S1["Stage 1: GitHub script, NYSE close + 17 min"]
+    A["Sources: Yahoo prices, SEC EDGAR,<br/>NVIDIA press, Google News, Finnhub, FRED"] --> B["Calculations: returns, SMH ex-NVDA,<br/>overnight/intraday split, notable-day flag,<br/>news window, cluster + rank headlines"]
+    B --> C["reports/YYYY-MM-DD.png (chart)<br/>reports/YYYY-MM-DD.md (raw report)<br/>committed to main"]
+  end
+  subgraph S2["Stage 2: Claude scheduled task, close + 32 min"]
+    D["Read the raw .md"] --> E["Read full texts:<br/>8-K exhibits, articles, wire copies"]
+    E --> F["Score importance + surprise;<br/>write What happened / Read / Why"]
+    F --> G["Number checks: cut vs raise,<br/>beat vs miss, legs compound"]
+    G --> H["YYYY-MM-DD-news.md (analysed) + chart,<br/>posted in the project chat"]
+  end
+  C --> D
+```
+
+| File | Made by | Contains |
+|---|---|---|
+| `reports/YYYY-MM-DD.png` | Stage 1 | Chart and both tables |
+| `reports/YYYY-MM-DD.md` | Stage 1 | Prices, split, every headline with time; **no scores or analysis** |
+| `YYYY-MM-DD-news.md` (project chat) | Stage 2 | Selected stories with read, why, importance, surprise, sources |
+
+**Where to debug what**
+- Wrong price, return or split, a missing or mistimed headline, a broken chart: **Stage 1**. Fix the code in a PR with a test.
+- A weak summary, wrong read or score, a missed story that *is* in the raw .md, or a bad link: **Stage 2**. Fix the scheduled task's instructions.
+- No report at all: check the "Daily NVDA recap" run in the Actions tab first (Stage 1), because Stage 2 waits for it.
+
 ## How it works
 
 | Step | File | What it does |
