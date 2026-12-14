@@ -55,3 +55,21 @@ def test_story_times_are_spoken_naturally():
     assert spoken.spoken_time(datetime(2026, 12, 10, 23, 10, tzinfo=timezone.utc), day) == "yesterday at 6:10 in the evening"
     assert spoken.spoken_time(datetime(2026, 12, 7, 19, 0, tzinfo=timezone.utc), pd.Timestamp("2026-12-08")) == "yesterday at 2 in the afternoon"
     assert spoken.spoken_time(datetime(2026, 12, 5, 15, 0, tzinfo=timezone.utc), pd.Timestamp("2026-12-07")) == "on Saturday at 10 in the morning"
+
+
+def test_stories_grouped_by_phase_in_time_order_with_etf_split():
+    day = pd.Timestamp("2026-11-18")
+    flags = pd.DataFrame({"ret": [-0.0289], "bench_ret": [0.0049], "excess": [-0.0338],
+                          "z": [-1.2], "notable": [False]}, index=[day])
+    returns = pd.DataFrame({"QQQ": [0.004], "SPY": [-0.003], "SMH": [0.01]}, index=[day])
+    split = pd.DataFrame([[0.024, -0.0517, -0.0289], [0.0156, -0.0105, 0.0049], [0.0084, -0.0412, -0.0338]],
+                         index=["NVDA", "SMH ex-NVDA", "Excess"], columns=["Overnight", "Intraday", "Close to close"])
+    news = [NewsItem(datetime(2026, 11, 18, 17, 0, tzinfo=timezone.utc), "Finnhub", "Nvidia sinks", publisher="CNBC"),
+            NewsItem(datetime(2026, 11, 17, 21, 20, tzinfo=timezone.utc), "SEC EDGAR", "8-K filed: earnings results",
+                     "https://x", "SEC", "filing"),
+            NewsItem(datetime(2026, 11, 17, 21, 0, tzinfo=timezone.utc), "x", "Earnings reported", category="filing")]
+    text = spoken.build(day, flags, returns, news, split=split)
+    assert "For the semiconductor E T F excluding Nvidia, plus 1.6 percent came overnight" in text
+    over, session = text.index("Overnight news"), text.index("During the session:")
+    assert over < text.index("Yesterday at 4 in the afternoon") < text.index("Yesterday at 4:20") < session
+    assert session < text.index("At noon. From CNBC")
