@@ -18,6 +18,8 @@ def _fmt_item(i: NewsItem, day: pd.Timestamp) -> str:
     phase = attribution.market_phase(i, day)
     when = ("date only" if phase == "time unknown"
             else f"{i.published.astimezone(config.MARKET_TZ):%a %H:%M} ET, {phase}")
+    if attribution.late_in_session(i, day):
+        when += ", limited time to price in"
     outlets = [o for o in i.outlets if o not in ("SEC", "NVIDIA")]
     who = f" ({', '.join(outlets)})" if outlets else ""
     title = f"[{i.title}]({i.url})" if i.url else i.title
@@ -31,6 +33,19 @@ def _pct(x: float) -> str:
     return "n/a" if pd.isna(x) else f"{x:+.2%}"
 
 
+def _context_lines(extra: pd.DataFrame | None, day: pd.Timestamp) -> list[str]:
+    """One line of extra yardsticks: vs the S&P 500, beta-adjusted, volume."""
+    if extra is None or day not in extra.index:
+        return []
+    m = extra.loc[day]
+    beta = f"{m['beta']:.2f}" if pd.notna(m["beta"]) else "n/a"
+    rel = f"{m['rel_volume']:.1f}x its 20-day average" if pd.notna(m["rel_volume"]) else "n/a"
+    unusual = " (unusual: more than 2 std devs above normal)" if m["unusual_volume"] else ""
+    return [f"Vs the S&P 500 (SPY): {_pct(m['excess_market'])}. "
+            f"Beta-adjusted excess vs {config.SECTOR_BENCHMARK} (60-day beta {beta}): "
+            f"{_pct(m['beta_excess'])}. Volume: {rel}{unusual}.", ""]
+
+
 def _split_lines(split: pd.DataFrame | None) -> list[str]:
     if split is None:
         return []
@@ -42,7 +57,8 @@ def _split_lines(split: pd.DataFrame | None) -> list[str]:
 
 def build(day: pd.Timestamp, flags: pd.DataFrame, returns: pd.DataFrame,
           news: list[NewsItem], results: list[SourceResult], chart_file: str,
-          next_earnings: datetime | None, split: pd.DataFrame | None = None) -> tuple[str, str]:
+          next_earnings: datetime | None, split: pd.DataFrame | None = None,
+          extra: pd.DataFrame | None = None) -> tuple[str, str]:
     """Return (markdown report, one-paragraph summary message)."""
     row = flags.loc[day]
     t, b = config.TICKER, config.SECTOR_BENCHMARK
@@ -56,6 +72,7 @@ def build(day: pd.Timestamp, flags: pd.DataFrame, returns: pd.DataFrame,
         f"**{verdict}.** {t} {_pct(row['ret'])} vs {b} {_pct(row['bench_ret'])} "
         f"(excess {_pct(row['excess'])}, z-score {z}).",
         "",
+        *_context_lines(extra, day),
         "| Ticker | Return |", "|---|---|", f"| **{t}** | **{row['ret']:+.2%}** |", bench_lines,
         "",
         *_split_lines(split),

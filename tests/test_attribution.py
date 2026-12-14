@@ -182,3 +182,29 @@ def test_cluster_keeps_first_release_time_and_phase():
 def test_previous_evening_news_is_labelled_after_the_previous_close():
     item = NewsItem(datetime(2026, 11, 17, 21, 20, tzinfo=timezone.utc), "SEC EDGAR", "8-K", category="filing")
     assert attribution.market_phase(item, pd.Timestamp("2026-11-18")) == "after the previous close"
+
+
+def test_headlines_sharing_under_half_their_distinctive_words_stay_separate():
+    # Review (14 Dec): Jaccard >= 0.5 after removing stopwords and the ticker.
+    t = datetime(2026, 12, 11, 15, tzinfo=timezone.utc)
+    a = NewsItem(t, "g", "Nvidia shares fall as Kress outlines China export halt", publisher="Reuters")
+    b = NewsItem(t, "g", "Kress outlines Rubin roadmap, China halt and margin plan", publisher="CNBC")
+    # shared: kress, outlines, china, halt = 4 of 10 distinctive words = 0.40 (merged under the old 0.4 rule)
+    assert not attribution.same_story(a, b)
+
+
+def test_stopwords_and_ticker_do_not_make_headlines_look_alike():
+    t = datetime(2026, 12, 11, 15, tzinfo=timezone.utc)
+    a = NewsItem(t, "g", "NVDA: what they would not tell you about their Rubin delay", publisher="A")
+    b = NewsItem(t, "g", "NVDA: what they would not tell you about their Saudi order", publisher="B")
+    assert not attribution.same_story(a, b)
+
+
+def test_news_in_the_final_minutes_is_flagged_as_limited_time_to_price_in():
+    day = pd.Timestamp("2026-12-11")  # close 4:00pm New York = 21:00 UTC
+    late = NewsItem(datetime(2026, 12, 11, 20, 52, tzinfo=timezone.utc), "g", "x", publisher="A")
+    earlier = NewsItem(datetime(2026, 12, 11, 20, 40, tzinfo=timezone.utc), "g", "x", publisher="A")
+    at_close = NewsItem(datetime(2026, 12, 11, 21, 0, tzinfo=timezone.utc), "g", "x", publisher="A")
+    assert attribution.late_in_session(late, day)
+    assert not attribution.late_in_session(earlier, day)
+    assert not attribution.late_in_session(at_close, day)  # at the close = next session's news

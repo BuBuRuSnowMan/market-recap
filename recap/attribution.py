@@ -78,6 +78,17 @@ def market_phase(item: NewsItem, day: pd.Timestamp) -> str:
     return "before the open" if local_day == day.date() else "after the previous close"
 
 
+LATE_MINUTES = 15  # news this close to the close had little time to be priced in
+
+
+def late_in_session(item: NewsItem, day: pd.Timestamp) -> bool:
+    """News in the final minutes before the close: flag it, the price may not reflect it yet."""
+    if not time_known(item):
+        return False
+    close = market_close(day)
+    return close - timedelta(minutes=LATE_MINUTES) <= item.published < close
+
+
 def market_close(day: pd.Timestamp) -> datetime:
     """When the market closed on `day`, in UTC."""
     return _nyse_closes().loc[pd.Timestamp(day.date())].to_pydatetime()
@@ -134,9 +145,14 @@ _GENERIC = set(COMPANY_WORDS + ("huang", "jensen")) | {
     "the", "and", "for", "with", "from", "that", "this", "its", "after", "over",
     "into", "amid", "says", "said", "new", "stock", "stocks", "shares", "share",
     "market", "markets", "chip", "chips", "chipmaker", "maker", "report", "what",
-    "how", "why", "will", "could", "may", "about", "are", "has", "have", "was"}
+    "how", "why", "will", "could", "may", "about", "are", "has", "have", "was",
+    # common English stopwords of 3+ letters (2-letter words are dropped by length)
+    "but", "not", "all", "can", "than", "then", "they", "their", "them", "more",
+    "most", "just", "now", "out", "off", "you", "your", "who", "which", "when",
+    "while", "were", "been", "being", "here", "there", "these", "those", "would",
+    "should", "into", "onto", "upon", "also", "still", "yet", "per", "via"}
 MIN_SHARED_WORDS = 3   # two headlines must share at least this many distinctive words...
-MIN_JACCARD = 0.4      # ...and this share of their combined distinctive words
+MIN_JACCARD = 0.5      # ...and at least half of their combined distinctive words (review, 14 Dec)
 STORY_CATEGORIES = ("news", "peer")  # only media coverage is clustered; filings stay separate
 MAX_BREADTH = 3        # 3+ write-ups all count the same, so a wire story copied 20 times can't dominate
 TOP_STORIES = 5        # what the spoken recap reads out
