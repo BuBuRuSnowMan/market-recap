@@ -31,8 +31,12 @@ Two-stage pipeline (see README "Pipeline map"): Stage 1 = GitHub script
 - Never treat an intraday price as the close.
 - Benchmark: semiconductor ETF ex-NVIDIA = SMH with NVDA backed out at its
   prior-close weight (live Yahoo weight only if plausible; recorded daily).
-- Notable day: NVDA excess move vs SMH ex-NVIDIA beyond 2 std devs (60-day,
-  past days only), or an absolute NVDA move above 5%.
+- Notable day: NVDA excess move vs SMH ex-NVIDIA beyond 2 std devs of EITHER
+  its 60-day volatility ("unusual vs the norm") OR its EWMA volatility
+  (lambda 0.94, half-life ~11 days, "unusual for now"), past days only; or an
+  absolute NVDA move above 5%. The report says which rule fired.
+- Also reported: vs SPY, sector and market beta (60-day) with beta-adjusted
+  excess, relative volume (20-day) and unusual volume (> 2 std devs).
 - Overnight = open / previous close - 1; intraday = close / open - 1; the two
   legs compound exactly to close-to-close (ex-NVIDIA intraday uses the
   open-drifted weight).

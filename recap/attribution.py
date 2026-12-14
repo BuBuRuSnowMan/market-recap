@@ -21,8 +21,16 @@ def flag_notable(returns: pd.DataFrame,
                  benchmark: str = config.SECTOR_BENCHMARK,
                  window: int = config.VOL_WINDOW,
                  z_threshold: float = config.Z_THRESHOLD,
-                 abs_threshold: float = config.ABS_MOVE_THRESHOLD) -> pd.DataFrame:
-    """Add excess return, z-score and a `notable` flag to each trading day."""
+                 abs_threshold: float = config.ABS_MOVE_THRESHOLD,
+                 ewma_lambda: float = config.EWMA_LAMBDA) -> pd.DataFrame:
+    """Add excess return, z-scores, a `notable` flag and which rule(s) fired (`notable_by`).
+
+    Two volatility yardsticks for the excess return, both from PAST days only:
+    - 60-day standard deviation: "unusual vs the norm".
+    - EWMA (RiskMetrics, lambda 0.94, half-life ~11 days): "unusual for now".
+      Each day's variance = lambda x yesterday's + (1 - lambda) x yesterday's
+      squared excess, so recent days weigh most.
+    """
     out = pd.DataFrame(index=returns.index)
     out["ret"] = returns[ticker]
     out["bench_ret"] = returns[benchmark]
@@ -31,7 +39,15 @@ def flag_notable(returns: pd.DataFrame,
     # today would let a huge move inflate its own yardstick and hide itself.
     vol = out["excess"].rolling(window, min_periods=window // 2).std().shift(1)
     out["z"] = out["excess"] / vol
-    out["notable"] = (out["z"].abs() >= z_threshold) | (out["ret"].abs() >= abs_threshold)
+    # adjust=False gives the recursive RiskMetrics form; shift(1) keeps today out.
+    ewma_var = (out["excess"] ** 2).ewm(alpha=1 - ewma_lambda, adjust=False).mean().shift(1)
+    out["z_ewma"] = out["excess"] / ewma_var.pow(0.5)
+    by_60 = out["z"].abs() >= z_threshold
+    by_ewma = out["z_ewma"].abs() >= z_threshold
+    by_abs = out["ret"].abs() >= abs_threshold
+    out["notable"] = by_60 | by_ewma | by_abs
+    out["notable_by"] = [", ".join(r for r, hit in (("60-day", a), ("EWMA", b), ("5% move", c)) if hit)
+                         for a, b, c in zip(by_60, by_ewma, by_abs)]
     return out
 
 
@@ -76,6 +92,17 @@ def market_phase(item: NewsItem, day: pd.Timestamp) -> str:
     # Both of these feed the overnight gap; naming them apart reads more naturally.
     local_day = item.published.astimezone(config.MARKET_TZ).date()
     return "before the open" if local_day == day.date() else "after the previous close"
+
+
+LATE_MINUTES = 15  # news this close to the close had little time to be priced in
+
+
+def late_in_session(item: NewsItem, day: pd.Timestamp) -> bool:
+    """News in the final minutes before the close: flag it, the price may not reflect it yet."""
+    if not time_known(item):
+        return False
+    close = market_close(day)
+    return close - timedelta(minutes=LATE_MINUTES) <= item.published < close
 
 
 def market_close(day: pd.Timestamp) -> datetime:
@@ -134,9 +161,14 @@ _GENERIC = set(COMPANY_WORDS + ("huang", "jensen")) | {
     "the", "and", "for", "with", "from", "that", "this", "its", "after", "over",
     "into", "amid", "says", "said", "new", "stock", "stocks", "shares", "share",
     "market", "markets", "chip", "chips", "chipmaker", "maker", "report", "what",
-    "how", "why", "will", "could", "may", "about", "are", "has", "have", "was"}
+    "how", "why", "will", "could", "may", "about", "are", "has", "have", "was",
+    # common English stopwords of 3+ letters (2-letter words are dropped by length)
+    "but", "not", "all", "can", "than", "then", "they", "their", "them", "more",
+    "most", "just", "now", "out", "off", "you", "your", "who", "which", "when",
+    "while", "were", "been", "being", "here", "there", "these", "those", "would",
+    "should", "into", "onto", "upon", "also", "still", "yet", "per", "via"}
 MIN_SHARED_WORDS = 3   # two headlines must share at least this many distinctive words...
-MIN_JACCARD = 0.4      # ...and this share of their combined distinctive words
+MIN_JACCARD = 0.5      # ...and at least half of their combined distinctive words (review, 14 Dec)
 STORY_CATEGORIES = ("news", "peer")  # only media coverage is clustered; filings stay separate
 MAX_BREADTH = 3        # 3+ write-ups all count the same, so a wire story copied 20 times can't dominate
 TOP_STORIES = 5        # what the spoken recap reads out
