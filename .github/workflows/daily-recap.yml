@@ -80,7 +80,7 @@ jobs:
           cat message.txt >> "$GITHUB_STEP_SUMMARY"
 
       # PR dry runs: instead of a download (hard to reach), publish the outputs as
-      # plain files on a separate "previews" branch, and post the read-aloud text
+      # plain files on a separate "previews" branch, and post the report
       # as a PR comment. The PR branch and main stay clean, and nothing loops:
       # pushes to "previews" don't trigger this workflow.
       - name: Publish preview files (PR dry runs)
@@ -96,7 +96,7 @@ jobs:
             || { git init --quiet /tmp/previews && git -C /tmp/previews checkout --quiet --orphan previews \
                  && git -C /tmp/previews remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"; }
           mkdir -p "/tmp/previews/pr-${PR}"
-          cp "reports/${DAY}.md" "reports/${DAY}.txt" "reports/${DAY}.png" "/tmp/previews/pr-${PR}/"
+          cp "reports/${DAY}.md" "reports/${DAY}.png" "/tmp/previews/pr-${PR}/"
           cd /tmp/previews
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
@@ -118,11 +118,11 @@ jobs:
             echo
             echo "![chart](${BASE}.png?raw=true)"
             echo
-            echo "Files: [report](${BASE}.md) · [read-aloud text](${BASE}.txt) · [chart](${BASE}.png)"
+            echo "Files: [report](${BASE}.md) · [chart](${BASE}.png)"
             echo
-            echo "<details><summary>Read-aloud text</summary>"
+            echo "<details><summary>Report</summary>"
             echo
-            cat "reports/${DAY}.txt"
+            cat "reports/${DAY}.md"
             echo
             echo "</details>"
             echo
