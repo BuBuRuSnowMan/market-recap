@@ -46,3 +46,11 @@ def test_relative_and_unusual_volume():
     assert 2.5 < m["rel_volume"].iloc[-1] < 3.5
     assert bool(m["unusual_volume"].iloc[-1])
     assert not bool(m["unusual_volume"].iloc[-2])
+
+
+def test_market_beta_is_measured_against_spy():
+    rets, vol = _frame(beta=1.5)
+    # In the fixture SPY = 0.5 x sector, so the stock's market beta is 1.5 / 0.5 = 3.
+    m = metrics.move_metrics(rets, vol)
+    assert abs(m["beta_market"].iloc[-1] - 3.0) < 0.1
+    assert abs(m["beta_excess_market"].iloc[-1]) < 0.005

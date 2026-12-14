@@ -39,9 +39,11 @@ def _context_lines(extra: pd.DataFrame | None, day: pd.Timestamp) -> list[str]:
         return []
     m = extra.loc[day]
     beta = f"{m['beta']:.2f}" if pd.notna(m["beta"]) else "n/a"
+    mbeta = f"{m['beta_market']:.2f}" if pd.notna(m["beta_market"]) else "n/a"
     rel = f"{m['rel_volume']:.1f}x its 20-day average" if pd.notna(m["rel_volume"]) else "n/a"
     unusual = " (unusual: more than 2 std devs above normal)" if m["unusual_volume"] else ""
-    return [f"Vs the S&P 500 (SPY): {_pct(m['excess_market'])}. "
+    return [f"Vs the S&P 500 (SPY): {_pct(m['excess_market'])}; beta-adjusted "
+            f"(60-day market beta {mbeta}): {_pct(m['beta_excess_market'])}. "
             f"Beta-adjusted excess vs {config.SECTOR_BENCHMARK} (60-day beta {beta}): "
             f"{_pct(m['beta_excess'])}. Volume: {rel}{unusual}.", ""]
 
