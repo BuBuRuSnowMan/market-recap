@@ -6,6 +6,9 @@ Two-stage pipeline (see README "Pipeline map"): Stage 1 = GitHub script
 
 ## Hard constraints (never break)
 - Never commit to main. Ask BuBa before pushing, opening or merging a PR.
+  Only exception: the daily automated outputs (Stage 1 report and chart,
+  Stage 2 analysed news) are committed straight to main, inside `reports/`
+  only (BuBa, 14 Dec). Code, tests, docs and rules always go through a PR.
 - Free data sources only (SEC EDGAR, NVIDIA IR, Google News, Finnhub,
   Yahoo Finance, FRED). Keys only via env vars / GitHub secrets
   (FINNHUB_API_KEY, FRED_API_KEY, SEC_USER_AGENT); never in code or logs.
@@ -51,8 +54,9 @@ Two-stage pipeline (see README "Pipeline map"): Stage 1 = GitHub script
 - Stage 1 (NYSE close + 17 min, half-days included): `reports/YYYY-MM-DD.md`
   (raw report: prices, split table, every headline with time) and `.png`
   (chart). No .txt.
-- Stage 2 (close + 32 min): one analysed news `.md` plus the chart, posted in
-  the project chat. Rules: `docs/news-analysis-rules.md`.
+- Stage 2 (close + 32 min): `reports/YYYY-MM-DD-news.md` (analysed news),
+  committed straight to main next to the Stage 1 files, and posted with the
+  chart in the project chat. Rules: `docs/news-analysis-rules.md`.
 - Charts: review every chart with the dataviz skill before showing BuBa.
   Labels must never overlap (`tests/test_chart.py` guards this). Next to the
   chart: a table splitting the latest session into overnight and intraday for
