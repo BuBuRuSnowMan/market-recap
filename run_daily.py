@@ -11,7 +11,7 @@ from datetime import date, datetime, timedelta, timezone
 
 import pandas as pd
 
-from recap import attribution, benchmark, chart, config, prices, report, session
+from recap import attribution, benchmark, chart, config, metrics, prices, report, session
 from recap.sources import ALL_SOURCES, analyst
 
 
@@ -46,6 +46,8 @@ def main() -> None:
     closes, returns, weights = benchmark.add_ex_benchmark(closes, returns, record=not args.date,
                                                           with_weights=True)
     flags = attribution.flag_notable(returns)
+    # Extra yardsticks: vs the S&P 500, beta-adjusted excess, relative volume.
+    extra = metrics.move_metrics(returns, closes["volume"])
 
     day = closes.index[-1]
     if args.date and day.date() != pd.Timestamp(args.date).date():
@@ -72,7 +74,7 @@ def main() -> None:
     split = session.split_returns(closes, opens, day, prev, weights.loc[prev])
     chart.plot(closes, flags, os.path.join(config.REPORTS_DIR, f"{stem}.png"), split=split)
     md, message = report.build(day, flags, returns, news, results, f"{stem}.png",
-                               analyst.next_earnings_date(), split=split)
+                               analyst.next_earnings_date(), split=split, extra=extra)
     with open(os.path.join(config.REPORTS_DIR, f"{stem}.md"), "w") as fh:
         fh.write(md)
     print(message)
