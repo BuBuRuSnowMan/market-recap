@@ -33,7 +33,7 @@ flowchart LR
     D["Read the raw .md"] --> E["Read full texts:<br/>8-K exhibits, articles, wire copies"]
     E --> F["Score importance + surprise;<br/>write What happened / Read / Why"]
     F --> G["Number checks: cut vs raise,<br/>beat vs miss, legs compound"]
-    G --> H["YYYY-MM-DD-news.md (analysed) + chart,<br/>posted in the project chat"]
+    G --> H["reports/YYYY-MM-DD-news.md (analysed),<br/>committed to main + posted with chart"]
   end
   C --> D
 ```
@@ -42,7 +42,7 @@ flowchart LR
 |---|---|---|
 | `reports/YYYY-MM-DD.png` | Stage 1 | Chart and both tables |
 | `reports/YYYY-MM-DD.md` | Stage 1 | Prices, split, every headline with time; **no scores or analysis** |
-| `YYYY-MM-DD-news.md` (project chat) | Stage 2 | Selected stories with read, why, importance, surprise, sources |
+| `reports/YYYY-MM-DD-news.md` (also posted in the project chat) | Stage 2 | Selected stories with read, why, importance, surprise, sources |
 
 **Where to debug what**
 - Wrong price, return or split, a missing or mistimed headline, a broken chart: **Stage 1**. Fix the code in a PR with a test.

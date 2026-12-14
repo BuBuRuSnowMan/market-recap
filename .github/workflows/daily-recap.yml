@@ -90,7 +90,8 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
         run: |
-          DAY=$(basename "$(ls -t reports/*.md | head -1)" .md)
+          # Only the Stage 1 report (YYYY-MM-DD.md), never a Stage 2 "-news.md" file.
+          DAY=$(basename "$(ls -t reports/????-??-??.md | head -1)" .md)
           git clone --quiet --depth 1 --branch previews \
             "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" /tmp/previews \
             || { git init --quiet /tmp/previews && git -C /tmp/previews checkout --quiet --orphan previews \

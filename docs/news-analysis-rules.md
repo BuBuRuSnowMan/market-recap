@@ -87,7 +87,9 @@ these; if the two differ, update both in the same change.
 - No prices from after the window (no look-ahead).
 
 ## Output
-- One Markdown file plus the chart; no .txt. Aim for about one page. Each story ends with source
+- One Markdown file plus the chart; no .txt. Saved as
+  `reports/YYYY-MM-DD-news.md` and committed straight to main (no PR), touching
+  nothing outside `reports/`; also kept in the project files and posted. Aim for about one page. Each story ends with source
   numbers [n]; a numbered Sources list closes the file (original article URL
   preferred; the free wire copy actually read; for filings, the exhibit).
 - The chat message carries the same text without the Sources list.
