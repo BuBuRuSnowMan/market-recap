@@ -101,10 +101,10 @@ def _story(i: NewsItem, day: pd.Timestamp | None = None) -> str:
     text = _story_body(i)
     if day is None:
         return text
-    phase = attribution.market_phase(i, day)
-    if phase == "time unknown":
-        return f"Time not known. {text}"
-    return f"{spoken_time(i.published, day)[0].upper()}{spoken_time(i.published, day)[1:]}, {phase}. {text}"
+    if attribution.market_phase(i, day) == "time unknown":
+        return text
+    when = spoken_time(i.published, day)
+    return f"{when[0].upper()}{when[1:]}. {text}"
 
 
 def _story_body(i: NewsItem) -> str:
@@ -150,6 +150,10 @@ def build(day: pd.Timestamp, flags: pd.DataFrame, returns: pd.DataFrame,
         on, intra = split.loc[config.TICKER, "Overnight"], split.loc[config.TICKER, "Intraday"]
         lines.append(f"Of {name}'s move, {_signed(on)} came overnight, before the open, "
                      f"and {_signed(intra)} during the session.")
+    if split is not None and split.loc[config.SECTOR_BENCHMARK].notna().all():
+        b_on = split.loc[config.SECTOR_BENCHMARK, "Overnight"]
+        b_intra = split.loc[config.SECTOR_BENCHMARK, "Intraday"]
+        lines.append(f"For {sector}, {_signed(b_on)} came overnight and {_signed(b_intra)} during the session.")
 
     others = [c for c in config.BENCHMARKS if c != config.SECTOR_ETF]
     market = ", and ".join(_move(SPOKEN_NAMES.get(c, c), returns.loc[day, c]) for c in others)
@@ -158,8 +162,23 @@ def build(day: pd.Timestamp, flags: pd.DataFrame, returns: pd.DataFrame,
     stories = [i for i in news if i.category not in ("insider", "peer")][:MAX_STORIES]
     if stories:
         lines.append(f"Here {'is the top story' if len(stories) == 1 else f'are the top {len(stories)} stories'}"
-                     " that may explain the move.")
-        lines += [f"{n}. {_story(i, day)}" for n, i in enumerate(stories, 1)]
+                     " that may explain the move, grouped by when they first came out.")
+        # One numbered line per story, under the part of the window it landed in,
+        # in time order. Overnight news can only explain the gap at the open;
+        # session news can explain the move from open to close.
+        groups = [("after the previous close", "before the open"), ("during the session",), ("time unknown",)]
+        headings = ["Overnight news, after the previous close and before the open:",
+                    "During the session:", "Time not known:"]
+        n = 0
+        for phases, heading in zip(groups, headings):
+            group = sorted((i for i in stories if attribution.market_phase(i, day) in phases),
+                           key=lambda i: i.published)
+            if not group:
+                continue
+            lines.append(heading)
+            for i in group:
+                n += 1
+                lines.append(f"{n}. {_story(i, day)}")
     else:
         lines.append("No company news was found for this session.")
     lines += ["", "These headlines are possible explanations, not proven causes. End of recap."]

@@ -7,6 +7,9 @@ from recap import attribution, config
 from recap.models import NewsItem, SourceResult
 
 MAX_HEADLINES = 15  # beyond this a reader stops reading; ranking puts the best first
+# Everything else still goes in, under a folded section: the evening Claude task
+# reads the WHOLE list to find every story, so the cut must not hide any.
+MAX_APPENDIX = 100
 
 
 def _fmt_item(i: NewsItem, day: pd.Timestamp) -> str:
@@ -64,8 +67,12 @@ def build(day: pd.Timestamp, flags: pd.DataFrame, returns: pd.DataFrame,
         "",
     ]
     lines += [_fmt_item(i, day) for i in news[:MAX_HEADLINES]] or ["- No matching news found."]
-    if len(news) > MAX_HEADLINES:
-        lines.append(f"- ...and {len(news) - MAX_HEADLINES} more.")
+    rest = news[MAX_HEADLINES:MAX_HEADLINES + MAX_APPENDIX]
+    if rest:
+        lines += ["", f"<details><summary>All other headlines ({len(rest)})</summary>", "",
+                  *[_fmt_item(i, day) for i in rest], "", "</details>"]
+    if len(news) > MAX_HEADLINES + MAX_APPENDIX:
+        lines.append(f"- ...and {len(news) - MAX_HEADLINES - MAX_APPENDIX} more.")
 
     if next_earnings:
         lines += ["", f"Next earnings: {next_earnings.astimezone(config.MARKET_TZ):%d %b %Y}."]
