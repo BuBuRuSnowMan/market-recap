@@ -10,7 +10,6 @@ python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 export SEC_USER_AGENT="market-recap your-name your-email@example.com"  # SEC asks for this
 export FINNHUB_API_KEY=...   # optional, free at finnhub.io/register
-export FRED_API_KEY=...      # optional, free at fredaccount.stlouisfed.org
 python run_daily.py                    # latest trading day
 python run_daily.py --date 2026-11-23  # any past trading day
 pytest -q                              # tests for the core rules
@@ -65,6 +64,11 @@ All settings (ticker, peers, thresholds) live in `recap/config.py`.
 - Rules-based: headlines are candidate explanations, not proven causes.
 - Google News gives headlines only, and for older dates often a date without a time.
 - NVIDIA's press-release feed only holds the latest ~20 releases.
+- FOMC decision and CPI release days come from the official Fed and BLS schedules
+  stored in `recap/sources/macro.py` (through Nov 2027). Update them yearly; the
+  report warns two months before they run out. Unscheduled Fed meetings must be
+  added by hand. (FRED's release dates were dropped: they are data-refresh dates,
+  not event dates.)
 
 ## Event studies (ad hoc research)
 
