@@ -114,11 +114,19 @@ def add_ex_benchmark(closes: pd.DataFrame, returns: pd.DataFrame,
     if anchors.empty:
         raise RuntimeError("no SMH weight available: Yahoo holdings failed and no recorded history")
 
-    w_end = drift_weights(returns[t], returns[etf], anchors)
+    # Returns since the last day WITH a price. Same as the daily return when no
+    # session is missing; across a data gap it spans the gap. Used only for the
+    # weight drift and the chart line, which must not lose the gap's move. The
+    # REPORTED daily return stays n/a across a gap.
+    px = closes[[t, etf]]
+    span = px / px.ffill().shift(1) - 1
+    w_end = drift_weights(span[t], span[etf], anchors)
     returns = returns.copy()
     returns[name] = ex_stock_return(returns[etf], returns[t], w_end.shift(1))
     closes = closes.copy()
-    closes[name] = closes[etf].iloc[0] * (1 + returns[name].fillna(0)).cumprod()
+    ex_span = ex_stock_return(span[etf], span[t], w_end.shift(1))
+    level = closes[etf].iloc[0] * (1 + ex_span.fillna(0)).cumprod()
+    closes[name] = level.where(px.notna().all(axis=1))  # a gap shows as a break
     if with_weights:  # end-of-day NVDA weight, for the overnight/intraday split
         return closes, returns, w_end
     return closes, returns

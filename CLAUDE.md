@@ -32,6 +32,10 @@ Two-stage pipeline (see README "Pipeline map"): Stage 1 = GitHub script
 ## Finance rules (Stage 1)
 - Use the NYSE calendar for sessions and half-days.
 - Never treat an intraday price as the close.
+- Prices follow the NYSE calendar. A session Yahoo leaves out is refilled
+  (Yahoo again, then our archive `data/prices.csv`); if it can't be, returns
+  spanning it are n/a and the report opens with a data-gap warning. Never show
+  a multi-day move as one day.
 - Benchmark: semiconductor ETF ex-NVIDIA = SMH with NVDA backed out at its
   prior-close weight (live Yahoo weight only if plausible; recorded daily).
 - Notable day: NVDA excess move vs SMH ex-NVIDIA beyond 2 std devs of EITHER

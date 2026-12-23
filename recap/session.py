@@ -23,14 +23,21 @@ COLUMNS = ["Overnight", "Intraday", "Close to close"]
 
 
 def split_returns(closes: pd.DataFrame, opens: pd.DataFrame, day: pd.Timestamp,
-                  prev: pd.Timestamp, w_prev: float) -> pd.DataFrame:
+                  prev: pd.Timestamp, w_prev: float,
+                  weights: pd.Series | None = None) -> pd.DataFrame:
     """Rows NVDA, SMH ex-NVDA, Excess; columns overnight, intraday, close to close."""
     t, etf = config.TICKER, config.SECTOR_ETF
     on = opens.loc[day, [t, etf]] / closes.loc[prev, [t, etf]] - 1
     intra = closes.loc[day, [t, etf]] / opens.loc[day, [t, etf]] - 1
     cc = closes.loc[day, [t, etf]] / closes.loc[prev, [t, etf]] - 1
 
-    w_open = w_prev * (1 + on[t]) / (1 + on[etf])
+    # The weight at the open drifts from the last close we HAVE. Normally that
+    # is prev; if prev's prices are missing (a data gap), it is an earlier
+    # session, so the intraday leg stays measurable while overnight is n/a.
+    have = closes.loc[:prev, [t, etf]].dropna()
+    ref = have.index[-1] if len(have) else prev
+    w_ref = w_prev if ref == prev or weights is None else weights.loc[ref]
+    w_open = w_ref * (opens.loc[day, t] / closes.loc[ref, t]) / (opens.loc[day, etf] / closes.loc[ref, etf])
     bench = [ex_stock_return(on[etf], on[t], w_prev),
              ex_stock_return(intra[etf], intra[t], w_open),
              ex_stock_return(cc[etf], cc[t], w_prev)]
