@@ -26,7 +26,8 @@ def main() -> None:
     # 1. Prices. Fetch extra history so the 60-day volatility is warm on day one of the chart.
     end = (pd.Timestamp(args.date) if args.date else pd.Timestamp(date.today())) + timedelta(days=1)
     start = end - timedelta(days=config.CHART_LOOKBACK_DAYS + 120)
-    closes, opens = prices.load_prices(start.date().isoformat(), end.date().isoformat())
+    closes, opens = prices.load_prices(start.date().isoformat(), end.date().isoformat(),
+                                       record=not args.date)
     returns = prices.daily_returns(closes)
     # During market hours Yahoo returns today's bar with a LIVE price, not a close.
     # Reporting it would compare a half-finished day with finished ones, so we
@@ -71,10 +72,15 @@ def main() -> None:
     os.makedirs(config.REPORTS_DIR, exist_ok=True)
     stem = day.strftime("%Y-%m-%d")
     # Overnight vs intraday split of the latest session (NVDA, ex-NVDA benchmark, excess).
-    split = session.split_returns(closes, opens, day, prev, weights.loc[prev])
+    split = session.split_returns(closes, opens, day, prev, weights.loc[prev], weights)
     chart.plot(closes, flags, os.path.join(config.REPORTS_DIR, f"{stem}.png"), split=split)
+    # Sessions Yahoo (and our archive) could not supply, within the volatility
+    # window: the report names them, so a gap is never silent.
+    recent = closes.index[closes.index <= day][-(config.VOL_WINDOW + 1):]
+    gaps = [g for g in prices.data_gaps(closes, opens) if g in recent]
     md, message = report.build(day, flags, returns, news, results, f"{stem}.png",
-                               analyst.next_earnings_date(), split=split, extra=extra)
+                               analyst.next_earnings_date(), split=split, extra=extra,
+                               gaps=gaps)
     with open(os.path.join(config.REPORTS_DIR, f"{stem}.md"), "w") as fh:
         fh.write(md)
     print(message)

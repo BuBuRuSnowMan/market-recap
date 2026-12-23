@@ -69,14 +69,34 @@ def _split_lines(split: pd.DataFrame | None) -> list[str]:
             "intraday = open to close)", "", head, "|---|---|---|---|", *rows, ""]
 
 
+def _gap_lines(gaps: list[pd.Timestamp], day: pd.Timestamp) -> list[str]:
+    """Warning at the top when price data is missing for any recent session."""
+    if not gaps:
+        return []
+    names = ", ".join(f"{g:%a %d %b %Y}" for g in gaps)
+    return [f"> ⚠️ **Data gap:** no official prices for {names} (Yahoo Finance left the "
+            "session out and our price archive has no copy). Returns that span a missing "
+            "session are shown as n/a rather than as a multi-day move; volatility, beta "
+            "and the chart's ex-NVDA line use the remaining days.", ""]
+
+
 def build(day: pd.Timestamp, flags: pd.DataFrame, returns: pd.DataFrame,
           news: list[NewsItem], results: list[SourceResult], chart_file: str,
           next_earnings: datetime | None, split: pd.DataFrame | None = None,
-          extra: pd.DataFrame | None = None) -> tuple[str, str]:
+          extra: pd.DataFrame | None = None,
+          gaps: list[pd.Timestamp] | None = None) -> tuple[str, str]:
     """Return (markdown report, one-paragraph summary message)."""
     row = flags.loc[day]
     t, b = config.TICKER, config.SECTOR_BENCHMARK
-    verdict = f"NOTABLE MOVE ({_rules(row['notable_by'])})" if row["notable"] else "Normal day"
+    gaps = gaps or []
+    if pd.isna(row["ret"]) or pd.isna(row["bench_ret"]):
+        # The move can't be measured (a session next to it is missing), so we
+        # neither call it normal nor notable.
+        verdict = "DATA GAP: move not measured"
+    elif row["notable"]:
+        verdict = f"NOTABLE MOVE ({_rules(row['notable_by'])})"
+    else:
+        verdict = "Normal day"
     z = f"{row['z']:+.1f}" if pd.notna(row["z"]) else "n/a"
     ze = f"{row['z_ewma']:+.1f}" if pd.notna(row.get("z_ewma")) else "n/a"
 
@@ -84,11 +104,12 @@ def build(day: pd.Timestamp, flags: pd.DataFrame, returns: pd.DataFrame,
     lines = [
         f"# {config.COMPANY_NAME} ({t}) daily recap: {day:%A %d %B %Y}",
         "",
+        *_gap_lines(gaps, day),
         f"**{verdict}.** {t} {_pct(row['ret'])} vs {b} {_pct(row['bench_ret'])} "
         f"(excess {_pct(row['excess'])}, z-score {z} vs 60-day, {ze} vs EWMA).",
         "",
         *_context_lines(extra, day),
-        "| Ticker | Return |", "|---|---|", f"| **{t}** | **{row['ret']:+.2%}** |", bench_lines,
+        "| Ticker | Return |", "|---|---|", f"| **{t}** | **{_pct(row['ret'])}** |", bench_lines,
         "",
         *_split_lines(split),
         f"![{t} chart]({chart_file})",
@@ -116,6 +137,7 @@ def build(day: pd.Timestamp, flags: pd.DataFrame, returns: pd.DataFrame,
     lines += ["", "_Rules-based draft: headlines are candidates, not proven causes._", ""]
 
     top = news[0].title if news else "no matching news"
+    gap_note = f" Data gap: {', '.join(f'{g:%d %b}' for g in gaps)} missing." if gaps else ""
     message = (f"{t} {_pct(row['ret'])} on {day:%d %b} vs {b} {_pct(row['bench_ret'])} "
-               f"({verdict.lower()}). Top item: {top}.")
+               f"({verdict.lower()}).{gap_note} Top item: {top}.")
     return "\n".join(lines), message

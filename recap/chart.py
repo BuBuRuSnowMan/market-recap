@@ -167,6 +167,12 @@ def build(closes: pd.DataFrame, flags: pd.DataFrame, split: pd.DataFrame | None 
                          transform=axt.transAxes, fontsize=9, fontweight="bold", color=TEXT)
         tables.append(stable)
         end_labels.append(title)
+        if split["Close to close"].isna().any():
+            # A data gap: say why the cells are empty, right under the table.
+            note = axt.text(0, top_of_split - h - 0.05,
+                            "n/a: previous session's prices missing (data gap)",
+                            transform=axt.transAxes, fontsize=8, color=TEXT)
+            end_labels.append(note)
     return fig, numbers + end_labels, tables
 
 
