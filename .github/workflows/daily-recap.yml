@@ -169,7 +169,10 @@ jobs:
         if: github.event_name != 'pull_request'
         run: |
           git add reports/ data/
-          if git diff --cached --quiet; then
+          # Commit only with a new report. A run that found nothing to report may
+          # still have refreshed data/ (price archive, weights); those changes ride
+          # along with the next real report instead of making a commit of their own.
+          if git diff --cached --quiet -- reports/; then
             echo "No new report to commit."
             exit 0
           fi

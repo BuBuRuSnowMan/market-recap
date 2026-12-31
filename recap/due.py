@@ -65,7 +65,10 @@ def check(now: datetime, reports_dir: str = REPORTS_DIR) -> tuple[bool, str, str
     today = pd.Timestamp(now.astimezone(NEW_YORK).date())
     if today in closes.index and today > last:
         ready = (closes.loc[today] + SETTLE).tz_convert(NEW_YORK)
-        return False, (f"Not due: the market is still open today; the report is due after "
+        opens = sched["market_open"].dt.tz_convert("UTC").loc[today]
+        state = ("has not opened yet" if pd.Timestamp(now).tz_convert("UTC") < opens
+                 else "is still open")
+        return False, (f"Not due: the market {state} today; the report is due after "
                        f"{ready:%H:%M} New York time."), None
     if today not in closes.index:
         return False, (f"Not due: the NYSE is closed today ({today:%a %d %b}); the last "
@@ -74,12 +77,12 @@ def check(now: datetime, reports_dir: str = REPORTS_DIR) -> tuple[bool, str, str
 
 
 def main() -> None:
-    due, reason, day = check(datetime.now(timezone.utc))
+    due, reason, _ = check(datetime.now(timezone.utc))
     print(reason)
     out = os.environ.get("GITHUB_OUTPUT")
     if out:                          # how a GitHub step hands values to later jobs
         with open(out, "a") as f:
-            f.write(f"due={'true' if due else 'false'}\nday={day or ''}\n")
+            f.write(f"due={'true' if due else 'false'}\n")
     sys.exit(0)                      # "not due" is a normal outcome, never an error
 
 

@@ -84,3 +84,9 @@ def test_summer_time_close_is_read_from_the_calendar(reports):
     assert due and day == "2027-03-15"
     due, reason, _ = check(at(2027, 3, 15, 15, 59), reports("2027-03-12"))
     assert not due and "still open" in reason
+
+
+def test_before_the_open_says_so(reports):
+    # Thu 31 Dec 2026, 8:00am: Wednesday is reported and Thursday hasn't opened.
+    due, reason, _ = check(at(2026, 12, 31, 8, 0), reports("2026-12-30"))
+    assert not due and "has not opened yet" in reason
