@@ -162,3 +162,49 @@ def test_report_says_data_gap_instead_of_normal_day():
     assert "Normal day" not in md and "DATA GAP" in md
     assert "Data gap:** no official prices for Tue 22 Dec 2026" in md
     assert "Data gap: 22 Dec missing" in msg
+
+
+def test_latest_session_yahoo_dropped_is_still_a_row_and_refilled():
+    # 31 Dec 2026 00:30 UTC: Yahoo's data ends on 22 Dec although 23 Dec has
+    # closed. The day must not vanish: it is refilled from the archive.
+    archive = pd.DataFrame({
+        "date": pd.to_datetime(["2026-12-22", "2026-12-23"] * 2),
+        "ticker": ["NVDA", "NVDA", "SMH", "SMH"],
+        "open": [100.0, 103.0, 100.0, 103.0], "close": [102.0, 104.0, 102.0, 104.0],
+        "volume": [1, 2, 1, 2]})
+    days = [d for d in DEC if d <= "2026-12-22"]
+    now = datetime(2026, 12, 23, 21, 30, tzinfo=timezone.utc)      # 4:30pm New York
+    f = prices.complete_sessions(_yahoo(days), ["NVDA", "SMH"], end="2026-12-24",
+                                 archive=archive, downloader=_no_yahoo, now=now)
+    assert f["Close"].index[-1] == pd.Timestamp("2026-12-23")
+    assert prices.data_gaps(f["Close"], f["Open"], ["NVDA", "SMH"]) == []
+
+
+def test_latest_session_not_refillable_is_a_gap_not_a_silent_skip():
+    days = [d for d in DEC if d <= "2026-12-22"]
+    now = datetime(2026, 12, 23, 21, 30, tzinfo=timezone.utc)
+    f = prices.complete_sessions(_yahoo(days), ["NVDA", "SMH"], end="2026-12-24",
+                                 archive=EMPTY, downloader=_no_yahoo, now=now)
+    assert prices.data_gaps(f["Close"], f["Open"], ["NVDA", "SMH"]) == [pd.Timestamp("2026-12-23")]
+
+
+def test_a_session_still_trading_is_not_added():
+    days = [d for d in DEC if d <= "2026-12-22"]
+    now = datetime(2026, 12, 23, 20, 0, tzinfo=timezone.utc)       # 3pm New York
+    f = prices.complete_sessions(_yahoo(days), ["NVDA", "SMH"], end="2026-12-24",
+                                 archive=EMPTY, downloader=_no_yahoo, now=now)
+    assert f["Close"].index[-1] == pd.Timestamp("2026-12-22")
+
+
+def test_latest_session_without_prices_blocks_the_report():
+    days = [d for d in DEC if d <= "2026-12-22"]
+    now = datetime(2026, 12, 23, 21, 30, tzinfo=timezone.utc)
+    f = prices.complete_sessions(_yahoo(days), ["NVDA", "SMH"], end="2026-12-24",
+                                 archive=EMPTY, downloader=_no_yahoo, now=now)
+    assert prices.latest_session_missing(f["Close"], f["Open"], ["NVDA", "SMH"])
+
+
+def test_an_earlier_gap_does_not_block_the_report():
+    f = prices.complete_sessions(_yahoo(DEC, drop={"2026-12-22"}), ["NVDA", "SMH"],
+                                 archive=EMPTY, downloader=_no_yahoo)
+    assert not prices.latest_session_missing(f["Close"], f["Open"], ["NVDA", "SMH"])

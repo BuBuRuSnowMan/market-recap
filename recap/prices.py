@@ -145,11 +145,28 @@ def update_archive(frames, tickers, now: datetime | None = None, path: str = ARC
     both.to_csv(path, index=False, date_format="%Y-%m-%d", float_format="%.6f")
 
 
+def closed_sessions_after(last_known: pd.Timestamp, end: str | None,
+                          now: datetime | None = None) -> pd.DatetimeIndex:
+    """NYSE sessions after Yahoo's last row that have already closed (+15 min)
+    and fall before `end` (exclusive). Yahoo sometimes drops the LATEST session
+    too (31 Dec: the 30 Dec bar vanished hours after the close); without this,
+    that day would silently disappear and the report would show the day before.
+    """
+    if not end:                      # no end date: no claim about which days must exist
+        return pd.DatetimeIndex([])
+    now = now or datetime.now(timezone.utc)
+    days = nyse_sessions(last_known + timedelta(days=1), pd.Timestamp(end) - timedelta(days=1))
+    return pd.DatetimeIndex([d for d in days
+                             if attribution.market_close(d) + timedelta(minutes=15) <= now])
+
+
 def complete_sessions(data: pd.DataFrame, tickers: list[str], end: str | None = None,
-                      archive: pd.DataFrame | None = None, downloader=None) -> dict:
+                      archive: pd.DataFrame | None = None, downloader=None,
+                      now: datetime | None = None) -> dict:
     """Put Yahoo's data on the NYSE calendar and repair missing sessions.
 
-    1. One row per NYSE session; a session Yahoo left out becomes a row of NaN.
+    1. One row per NYSE session, up to the latest one that has closed; a
+       session Yahoo left out (also the latest) becomes a row of NaN.
     2. Ask Yahoo again for just those cells.
     3. Fill what is still missing from our archive (official closes only).
     What is left stays NaN: returns that would span a missing session become
@@ -158,7 +175,8 @@ def complete_sessions(data: pd.DataFrame, tickers: list[str], end: str | None = 
     """
     frames = {f: data[f][tickers].copy() for f in FIELDS}
     known = frames["Close"].dropna(how="all").index
-    sessions = nyse_sessions(known[0], known[-1]).union(known)
+    sessions = (nyse_sessions(known[0], known[-1]).union(known)
+                .union(closed_sessions_after(known[-1], end, now)))
     frames = {f: v.reindex(sessions) for f, v in frames.items()}
     gaps = missing_cells(frames, tickers)
     if gaps:
@@ -195,6 +213,18 @@ def data_gaps(closes: pd.DataFrame, opens: pd.DataFrame | None = None,
     if opens is not None:
         bad |= opens[tickers].reindex(closes.index).isna().any(axis=1)
     return list(closes.index[bad])
+
+
+def latest_session_missing(closes: pd.DataFrame, opens: pd.DataFrame | None = None,
+                           tickers: list[str] | None = None) -> bool:
+    """True if the newest session has no official prices even after the refills.
+
+    The scheduled run then stops without writing a report (BuBa's rule: never
+    present a guess as a fact). Writing an all-n/a report would also mark the
+    day "done" for the due check, so it would never be rebuilt once Yahoo
+    restores the bar. Stopping keeps the day due, and the next run retries.
+    """
+    return len(closes) > 0 and closes.index[-1] in data_gaps(closes, opens, tickers)
 
 
 def load_closes(start: str, end: str | None = None) -> pd.DataFrame:

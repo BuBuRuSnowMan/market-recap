@@ -3,18 +3,19 @@
 # WHY these choices:
 # - Everything follows US market time (BuBa, 13 Dec): the report is built 17
 #   minutes after the NYSE close (time for Yahoo's official closing prints), and
-#   the Claude news message follows 32 minutes after the close (BuBa moved
-#   both 2 minutes later on 13 Dec).
-#   GitHub cron is UTC-only and ignores daylight saving, so we list every UTC
-#   time that can be "close + 17 min":
-#     20:17 UTC = 4:17pm New York in summer (EDT)   21:17 UTC = 4:17pm in winter (EST)
-#     17:17 UTC = 1:17pm on a summer half-day        18:17 UTC = 1:17pm on a winter half-day
-#   On any given day only one of them falls just after that day's close. The
-#   others either come before the close (run_daily.py then looks at the previous
-#   session, finds it already reported, and exits in seconds) or after the
-#   report already exists (also exits). GitHub can start scheduled jobs late;
-#   the news task waits and retries.
-# - Holidays need no special handling: run_daily.py skips a day it already reported.
+#   the Claude news message follows 32 minutes after the close.
+# - The schedule is written in New York time (GitHub's `timezone` key), so
+#   daylight saving needs no extra UTC entries. Two runs a weekday:
+#     1:17pm = close + 17 on a half-day      4:17pm = close + 17 on a normal day
+# - Check first, work second (BuBa, 31 Dec). A tiny "check" job asks the NYSE
+#   calendar whether the latest closed session's report is still missing
+#   (recap/due.py). Only then does the "recap" job install everything, test,
+#   build and commit. Otherwise it is skipped (grey, not a red failure) and
+#   the log says why: market still open, holiday, weekend, or already saved.
+#   This also covers GitHub starting a run hours late, even after midnight.
+# - Scheduled runs check out the LATEST main, not the commit that was current
+#   when GitHub queued them, so a late run sees a report saved meanwhile
+#   (on 30 Dec a stale checkout rebuilt a saved report and the push failed).
 # - Tests run first. If the rules are broken, we'd rather get no report than a wrong one.
 # - Keys and the SEC contact (SEC_USER_AGENT) come from repository secrets;
 #   GitHub masks secrets in logs, and the code never prints them.
@@ -27,7 +28,8 @@ name: Daily NVDA recap
 
 on:
   schedule:
-    - cron: "17 17,18,20,21 * * 1-5"   # Mon-Fri: close + 17 min (see above)
+    - cron: "17 13,16 * * 1-5"         # Mon-Fri 1:17pm and 4:17pm New York (see above)
+      timezone: "America/New_York"
   pull_request:                # dry run on every PR: tests the keys live, commits nothing
   workflow_dispatch:           # a "Run workflow" button in the Actions tab, for testing
     inputs:
@@ -44,11 +46,41 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      due: ${{ steps.due.outputs.due }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'main' || '' }}   # latest main on schedule
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Is a report due?
+        id: due
+        run: |
+          # PR dry runs and manual runs always build; only the schedule asks the calendar.
+          if [ "${{ github.event_name }}" != "schedule" ]; then
+            echo "Not a scheduled run: building regardless of the calendar."
+            echo "due=true" >> "$GITHUB_OUTPUT"
+          else
+            pip install --quiet "pandas>=2.2" "pandas_market_calendars>=4.4"
+            python -m recap.due
+          fi
+
   recap:
+    needs: check
+    if: needs.check.outputs.due == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'main' || '' }}   # latest main on schedule
 
       - uses: actions/setup-python@v5
         with:
@@ -137,7 +169,10 @@ jobs:
         if: github.event_name != 'pull_request'
         run: |
           git add reports/ data/
-          if git diff --cached --quiet; then
+          # Commit only with a new report. A run that found nothing to report may
+          # still have refreshed data/ (price archive, weights); those changes are
+          # dropped, which is harmless: the next report run saves its own data.
+          if git diff --cached --quiet -- reports/; then
             echo "No new report to commit."
             exit 0
           fi
