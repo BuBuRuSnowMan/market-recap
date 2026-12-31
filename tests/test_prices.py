@@ -194,3 +194,17 @@ def test_a_session_still_trading_is_not_added():
     f = prices.complete_sessions(_yahoo(days), ["NVDA", "SMH"], end="2026-12-24",
                                  archive=EMPTY, downloader=_no_yahoo, now=now)
     assert f["Close"].index[-1] == pd.Timestamp("2026-12-22")
+
+
+def test_latest_session_without_prices_blocks_the_report():
+    days = [d for d in DEC if d <= "2026-12-22"]
+    now = datetime(2026, 12, 23, 21, 30, tzinfo=timezone.utc)
+    f = prices.complete_sessions(_yahoo(days), ["NVDA", "SMH"], end="2026-12-24",
+                                 archive=EMPTY, downloader=_no_yahoo, now=now)
+    assert prices.latest_session_missing(f["Close"], f["Open"], ["NVDA", "SMH"])
+
+
+def test_an_earlier_gap_does_not_block_the_report():
+    f = prices.complete_sessions(_yahoo(DEC, drop={"2026-12-22"}), ["NVDA", "SMH"],
+                                 archive=EMPTY, downloader=_no_yahoo)
+    assert not prices.latest_session_missing(f["Close"], f["Open"], ["NVDA", "SMH"])

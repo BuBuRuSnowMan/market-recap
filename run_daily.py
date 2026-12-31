@@ -40,6 +40,15 @@ def main() -> None:
         print(f"Note: {last:%d %b} is still trading; reporting the previous session instead.")
         closes, returns, opens = closes.iloc[:-1], returns.iloc[:-1], opens.iloc[:-1]
 
+    # The newest closed session has no official prices (Yahoo dropped it and the
+    # archive has no copy). Don't publish an all-n/a report: fail loudly so the
+    # run shows red, and leave the day "due" so the next scheduled run retries.
+    # Gaps EARLIER in the window are still reported with the data-gap banner.
+    if not args.date and prices.latest_session_missing(closes, opens):
+        raise SystemExit(f"No official prices yet for {closes.index[-1]:%a %d %b %Y} "
+                         "(Yahoo left it out and the archive has no copy). No report written; "
+                         "the next scheduled run will try again.")
+
     # Replace "NVDA vs SMH" with "NVDA vs SMH ex-NVDA". On the scheduled run
     # (no --date) also record today's weight to build a real weight history.
     # This comes AFTER the still-trading check, so an early run never records a

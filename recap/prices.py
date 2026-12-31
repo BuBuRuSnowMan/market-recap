@@ -215,6 +215,18 @@ def data_gaps(closes: pd.DataFrame, opens: pd.DataFrame | None = None,
     return list(closes.index[bad])
 
 
+def latest_session_missing(closes: pd.DataFrame, opens: pd.DataFrame | None = None,
+                           tickers: list[str] | None = None) -> bool:
+    """True if the newest session has no official prices even after the refills.
+
+    The scheduled run then stops without writing a report (BuBa's rule: never
+    present a guess as a fact). Writing an all-n/a report would also mark the
+    day "done" for the due check, so it would never be rebuilt once Yahoo
+    restores the bar. Stopping keeps the day due, and the next run retries.
+    """
+    return len(closes) > 0 and closes.index[-1] in data_gaps(closes, opens, tickers)
+
+
 def load_closes(start: str, end: str | None = None) -> pd.DataFrame:
     """Adjusted closes for NVDA and the benchmarks, one column per ticker.
 

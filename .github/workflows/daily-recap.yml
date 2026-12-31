@@ -170,8 +170,8 @@ jobs:
         run: |
           git add reports/ data/
           # Commit only with a new report. A run that found nothing to report may
-          # still have refreshed data/ (price archive, weights); those changes ride
-          # along with the next real report instead of making a commit of their own.
+          # still have refreshed data/ (price archive, weights); those changes are
+          # dropped, which is harmless: the next report run saves its own data.
           if git diff --cached --quiet -- reports/; then
             echo "No new report to commit."
             exit 0
